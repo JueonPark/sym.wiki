@@ -42,5 +42,19 @@ revision checks and complete reference scanning. An independent review identifie
 two important verification-gate issues; both were corrected and tested before
 reference updates or release deletion.
 
-Public preservation and reanalysis checks passed. Updating previous issue/PR
-references and retiring the final experiment release are the next migration steps.
+Migration is complete. Fourteen issue bodies, three PR bodies and three related
+comments now point to Wiki artifacts. A fresh scan of all issue/PR bodies, issue
+comments, inline review comments and review summaries found no remaining links to
+the four retired artifact releases. Updated records retained their issue/PR states.
+All new destinations were available before retirement.
+
+The `experiments-2026-11-04-v1` Release was deleted after verification. The three
+software releases `v0.0.1`, `v0.1.0` and `v0.1.1` remain unchanged, and the source
+Git tags remain available. The other three artifact releases had already been
+retired; their complete backed-up packages are now included in this Wiki.
+
+[Reference scan](https://raw.githubusercontent.com/wiki/JueonPark/sym/verification/2026-11-07-reference-rescan.json) · [Destination checks](https://raw.githubusercontent.com/wiki/JueonPark/sym/verification/2026-11-07-destinations-verified.json) · [Release retirement](https://raw.githubusercontent.com/wiki/JueonPark/sym/verification/2026-11-07-retirement-verification.json)
+
+Maintained source documentation is updated in [PR #278](https://github.com/JueonPark/sym/pull/278).
+Historical documents inside archives retain their original bytes, including old
+hosting instructions; the current Wiki pages supersede those instructions.

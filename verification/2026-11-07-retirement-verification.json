@@ -1,0 +1,11 @@
+{
+  "deleted_release": "experiments-2026-11-04-v1",
+  "remaining_releases": [
+    "v0.0.1",
+    "v0.1.0",
+    "v0.1.1"
+  ],
+  "source_tag_preserved": true,
+  "updated_references": 20,
+  "protected_releases_unchanged": true
+}
