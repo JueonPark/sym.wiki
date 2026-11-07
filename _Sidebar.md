@@ -11,3 +11,5 @@
 [Issue 265: automatic guarded preparation](Artifacts-Issue-265)
 
 [Artifact management](Artifact-Management)
+
+[Migration verification](Artifacts-Migration-2026-11-07)

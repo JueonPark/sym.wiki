@@ -1,0 +1,79 @@
+{
+  "archives": [
+    {
+      "artifact_id": "experiments-2026-11-04-v1",
+      "sha256": "2c74fb19fb46abff47058ccec9f5ba2bba794e7f93c39fcc4edeb9db6d220328",
+      "bytes": 70572047,
+      "files_verified": 17264
+    },
+    {
+      "artifact_id": "profile-issue263-2026-11-07-v1",
+      "sha256": "d2df704545ff2a95f646dacaaef09683b03dca68e67d0e8e3ff71693f6dde5ab",
+      "bytes": 244626351,
+      "files_verified": 18400
+    },
+    {
+      "artifact_id": "prepared-groups-issue264-2026-11-07-v1",
+      "sha256": "3d0a3a8c5dd70a6a54f37bbc9ac555eb59f1e0f005b66fd61e9d7adb9d7ccdd3",
+      "bytes": 202537327,
+      "files_verified": 13442
+    },
+    {
+      "artifact_id": "automatic-prepared-issue265-2026-11-07-v1",
+      "sha256": "6b115c6a6aa7aff1b03191bf9e383a5ceb9849ffe3e7bac5e5a2ed130704e0e9",
+      "bytes": 150367629,
+      "files_verified": 3273
+    }
+  ],
+  "analyses": [
+    {
+      "issue": 263,
+      "suite": "campaign",
+      "exact_match": true,
+      "sha256": "7dd93b5a7dde4f9e9c8c3af43b0719c95af56017f3b51928125d872e7f79045d"
+    },
+    {
+      "issue": 264,
+      "suite": "groups",
+      "exact_match": true,
+      "sha256": "c6216fab83e7c1bddbfea7896f27396797607d59a6e65c1a4b1a0ed2c1fa7b4e"
+    },
+    {
+      "issue": 264,
+      "suite": "acceptance",
+      "exact_match": true,
+      "sha256": "2cd1c6b21b03868866c7cbbf2b4b5372fac1ad465b685c2308935f4a2c17bbcf"
+    },
+    {
+      "issue": 265,
+      "suite": "selection",
+      "exact_match": true,
+      "sha256": "511ca38a9280646465b9bf282ab631649ba9fe6156b6b8e81d16153ea1ef589d"
+    },
+    {
+      "issue": 265,
+      "suite": "e3",
+      "exact_match": true,
+      "sha256": "fd66b89964b8fae14f358a9f7826466cdd0ca2646d499434976c4d2cb60664b6"
+    },
+    {
+      "issue": 265,
+      "suite": "heldout",
+      "exact_match": true,
+      "sha256": "04fde94f56103d315657980bd1da218af36f6e202a4c1b982a7e4932eb82824e"
+    }
+  ],
+  "wiki_commit": "950303c4613c40047ef2f637dc31f0dfcd073503",
+  "payload_trees": {
+    "artifacts": "c09eb7ab24891c5e5325083c9dac81f3289b27d2",
+    "scripts": "1cc7f62929c18a3a3296d939cd39bc6dc1ed293f"
+  },
+  "catalog_sha256": "45aae50e24e69372552d2f80529de52b44c71661ef2023a78fdee86fbc1ca75d",
+  "helper_sha256": "f8475b9b97513a113037a95a9d508787e74302c93a23fb9489ad735f4c7aabe2",
+  "complete": true,
+  "anonymous": true,
+  "all_original_manifests_verified": true,
+  "all_six_analyses_exact": true,
+  "verification_date": "2026-11-07",
+  "analysis_python_version": "3.14.7"
+}

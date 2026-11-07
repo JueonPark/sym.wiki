@@ -31,3 +31,5 @@ overheads; #264 qualifies targeted prepared-group improvements; #265 adds guarde
 automatic execution but remains slower than matched Torch and stays opt-in.
 Use each version's report and protocol when interpreting measurements. Migration
 changes hosting, not experiment membership, results or scientific claims.
+
+[Migration verification](https://github.com/JueonPark/sym/wiki/Artifacts-Migration-2026-11-07) — public downloads, original file checks and exact saved-data reanalysis.
