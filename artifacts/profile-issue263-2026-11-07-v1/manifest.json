@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "artifact_id": "profile-issue263-2026-11-07-v1",
+  "name": "sym-issue263-2026-11-07-v1.tar.gz",
+  "bytes": 244626351,
+  "sha256": "d2df704545ff2a95f646dacaaef09683b03dca68e67d0e8e3ff71693f6dde5ab",
+  "parts": [
+    {
+      "name": "sym-issue263-2026-11-07-v1.tar.gz.part-001",
+      "bytes": 33554432,
+      "sha256": "d52279a7abc9315cba2c0f02f4b01bf5a71dad3f164ddbe4f61777fb94244f7a"
+    },
+    {
+      "name": "sym-issue263-2026-11-07-v1.tar.gz.part-002",
+      "bytes": 33554432,
+      "sha256": "9ac452ecef7c0de99d772c222a2cd65b9bd197ccec7c7881f260f9aeb16c6465"
+    },
+    {
+      "name": "sym-issue263-2026-11-07-v1.tar.gz.part-003",
+      "bytes": 33554432,
+      "sha256": "1e21a0b43fca9e1c2037d6d3b40376b55e6c866f79a859197280b1178f0a1c41"
+    },
+    {
+      "name": "sym-issue263-2026-11-07-v1.tar.gz.part-004",
+      "bytes": 33554432,
+      "sha256": "14c1e4a0bac3a14d8021a0d15668758b7cba9f171a9ab5dea5ae9079ee7953ce"
+    },
+    {
+      "name": "sym-issue263-2026-11-07-v1.tar.gz.part-005",
+      "bytes": 33554432,
+      "sha256": "96fd556a7a1df6edd861ac2c9a0e6160b0f11eb701ffbf4b353b8b1a0e010327"
+    },
+    {
+      "name": "sym-issue263-2026-11-07-v1.tar.gz.part-006",
+      "bytes": 33554432,
+      "sha256": "5c6af28175617718df191cb7dbc871cb57502929ecd49f655d644459e8757724"
+    },
+    {
+      "name": "sym-issue263-2026-11-07-v1.tar.gz.part-007",
+      "bytes": 33554432,
+      "sha256": "73a3332243580bbe727eff98770f941337cf78810c1e38033541b81699d06dcc"
+    },
+    {
+      "name": "sym-issue263-2026-11-07-v1.tar.gz.part-008",
+      "bytes": 9745327,
+      "sha256": "01b8cfa7a4abba909bf126f45ad72c261ee04cb88de2f1caa9dc2678a60a1335"
+    }
+  ],
+  "extracted_directory": "sym-issue263-2026-11-07-v1",
+  "source_commit": "351c4664b6796ae7cd58fed0854e56ec2e9fbecd",
+  "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-263"
+}

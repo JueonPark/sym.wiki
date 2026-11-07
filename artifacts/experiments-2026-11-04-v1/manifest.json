@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "artifact_id": "experiments-2026-11-04-v1",
+  "name": "sym-experiments-2026-11-04-v1.tar.gz",
+  "bytes": 70572047,
+  "sha256": "2c74fb19fb46abff47058ccec9f5ba2bba794e7f93c39fcc4edeb9db6d220328",
+  "parts": [
+    {
+      "name": "sym-experiments-2026-11-04-v1.tar.gz.part-001",
+      "bytes": 33554432,
+      "sha256": "04d339281ac9f0f4f3b4006e20c3e3494656417334a7a2429fb97ec8066b9fcf"
+    },
+    {
+      "name": "sym-experiments-2026-11-04-v1.tar.gz.part-002",
+      "bytes": 33554432,
+      "sha256": "13a7fa41f142cc112ed7e76d89bf633580ede04870a83cc5f73725b43b0a3a9d"
+    },
+    {
+      "name": "sym-experiments-2026-11-04-v1.tar.gz.part-003",
+      "bytes": 3463183,
+      "sha256": "5dec23316d11f5c6c7f7f0dc37582e954453ef79218f3e2caa92c875a6117837"
+    }
+  ],
+  "extracted_directory": "sym_experiments_261104",
+  "source_commit": "2617ba166f98a7476a5f472d829a573317fc0cfb",
+  "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Experiments-2026-11-04"
+}

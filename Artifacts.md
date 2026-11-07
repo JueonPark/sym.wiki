@@ -1,1 +1,33 @@
-This page contains artifacts.
+# Artifacts
+
+This page contains artifacts. It is the canonical catalog for Sym experiment data,
+results and reproduction instructions. Artifacts are hosted in this Wiki's separate
+Git repository; GitHub Releases are reserved for software versions.
+
+All four complete historical packages are available below without authentication.
+Original archives, manifests, source revisions and unfavorable results are preserved.
+Choose one package to download; cloning the whole Wiki also downloads every package
+(about 668 MB of archive payload).
+
+| Artifact | Immutable identifier / source tag | Archive size | Download pieces |
+| --- | --- | ---: | ---: |
+| [November E1–E5 experiments](https://github.com/JueonPark/sym/wiki/Artifacts-Experiments-2026-11-04) | `experiments-2026-11-04-v1` | 70.6 MB | 3 |
+| [Issue 263: completed-request attribution](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-263) | `profile-issue263-2026-11-07-v1` | 244.6 MB | 8 |
+| [Issue 264: prepared native groups](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-264) | `prepared-groups-issue264-2026-11-07-v1` | 202.5 MB | 7 |
+| [Issue 265: automatic guarded preparation](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-265) | `automatic-prepared-issue265-2026-11-07-v1` | 150.4 MB | 5 |
+
+Each package page provides a standard-library download command, per-piece and full
+archive SHA-256 checks, original-file verification and reproduction instructions.
+Archives are split into pieces of at most 32 MiB; the assembled file is byte-identical
+to the former release asset. Source Git tags remain available.
+
+[Machine-readable catalog](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/catalog.json) · [Download helper](https://raw.githubusercontent.com/wiki/JueonPark/sym/scripts/fetch_artifact.py) · [Artifact management](https://github.com/JueonPark/sym/wiki/Artifact-Management)
+
+## Interpretation
+
+These packages describe different stages of the research. The November baseline
+contains matched regressions and negative memory/concurrency results; #263 attributes
+overheads; #264 qualifies targeted prepared-group improvements; #265 adds guarded
+automatic execution but remains slower than matched Torch and stays opt-in.
+Use each version's report and protocol when interpreting measurements. Migration
+changes hosting, not experiment membership, results or scientific claims.

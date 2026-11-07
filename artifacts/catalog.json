@@ -1,0 +1,176 @@
+{
+  "schema": 1,
+  "artifacts": [
+    {
+      "schema": 1,
+      "artifact_id": "experiments-2026-11-04-v1",
+      "name": "sym-experiments-2026-11-04-v1.tar.gz",
+      "bytes": 70572047,
+      "sha256": "2c74fb19fb46abff47058ccec9f5ba2bba794e7f93c39fcc4edeb9db6d220328",
+      "parts": [
+        {
+          "name": "sym-experiments-2026-11-04-v1.tar.gz.part-001",
+          "bytes": 33554432,
+          "sha256": "04d339281ac9f0f4f3b4006e20c3e3494656417334a7a2429fb97ec8066b9fcf"
+        },
+        {
+          "name": "sym-experiments-2026-11-04-v1.tar.gz.part-002",
+          "bytes": 33554432,
+          "sha256": "13a7fa41f142cc112ed7e76d89bf633580ede04870a83cc5f73725b43b0a3a9d"
+        },
+        {
+          "name": "sym-experiments-2026-11-04-v1.tar.gz.part-003",
+          "bytes": 3463183,
+          "sha256": "5dec23316d11f5c6c7f7f0dc37582e954453ef79218f3e2caa92c875a6117837"
+        }
+      ],
+      "extracted_directory": "sym_experiments_261104",
+      "source_commit": "2617ba166f98a7476a5f472d829a573317fc0cfb",
+      "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Experiments-2026-11-04",
+      "title": "November E1\u2013E5 experiments",
+      "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/experiments-2026-11-04-v1/manifest.json"
+    },
+    {
+      "schema": 1,
+      "artifact_id": "profile-issue263-2026-11-07-v1",
+      "name": "sym-issue263-2026-11-07-v1.tar.gz",
+      "bytes": 244626351,
+      "sha256": "d2df704545ff2a95f646dacaaef09683b03dca68e67d0e8e3ff71693f6dde5ab",
+      "parts": [
+        {
+          "name": "sym-issue263-2026-11-07-v1.tar.gz.part-001",
+          "bytes": 33554432,
+          "sha256": "d52279a7abc9315cba2c0f02f4b01bf5a71dad3f164ddbe4f61777fb94244f7a"
+        },
+        {
+          "name": "sym-issue263-2026-11-07-v1.tar.gz.part-002",
+          "bytes": 33554432,
+          "sha256": "9ac452ecef7c0de99d772c222a2cd65b9bd197ccec7c7881f260f9aeb16c6465"
+        },
+        {
+          "name": "sym-issue263-2026-11-07-v1.tar.gz.part-003",
+          "bytes": 33554432,
+          "sha256": "1e21a0b43fca9e1c2037d6d3b40376b55e6c866f79a859197280b1178f0a1c41"
+        },
+        {
+          "name": "sym-issue263-2026-11-07-v1.tar.gz.part-004",
+          "bytes": 33554432,
+          "sha256": "14c1e4a0bac3a14d8021a0d15668758b7cba9f171a9ab5dea5ae9079ee7953ce"
+        },
+        {
+          "name": "sym-issue263-2026-11-07-v1.tar.gz.part-005",
+          "bytes": 33554432,
+          "sha256": "96fd556a7a1df6edd861ac2c9a0e6160b0f11eb701ffbf4b353b8b1a0e010327"
+        },
+        {
+          "name": "sym-issue263-2026-11-07-v1.tar.gz.part-006",
+          "bytes": 33554432,
+          "sha256": "5c6af28175617718df191cb7dbc871cb57502929ecd49f655d644459e8757724"
+        },
+        {
+          "name": "sym-issue263-2026-11-07-v1.tar.gz.part-007",
+          "bytes": 33554432,
+          "sha256": "73a3332243580bbe727eff98770f941337cf78810c1e38033541b81699d06dcc"
+        },
+        {
+          "name": "sym-issue263-2026-11-07-v1.tar.gz.part-008",
+          "bytes": 9745327,
+          "sha256": "01b8cfa7a4abba909bf126f45ad72c261ee04cb88de2f1caa9dc2678a60a1335"
+        }
+      ],
+      "extracted_directory": "sym-issue263-2026-11-07-v1",
+      "source_commit": "351c4664b6796ae7cd58fed0854e56ec2e9fbecd",
+      "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-263",
+      "title": "Issue 263: completed-request attribution",
+      "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/profile-issue263-2026-11-07-v1/manifest.json"
+    },
+    {
+      "schema": 1,
+      "artifact_id": "prepared-groups-issue264-2026-11-07-v1",
+      "name": "sym-issue264-2026-11-07-v1.tar.gz",
+      "bytes": 202537327,
+      "sha256": "3d0a3a8c5dd70a6a54f37bbc9ac555eb59f1e0f005b66fd61e9d7adb9d7ccdd3",
+      "parts": [
+        {
+          "name": "sym-issue264-2026-11-07-v1.tar.gz.part-001",
+          "bytes": 33554432,
+          "sha256": "1225c4e5243e7ffb7c643441776f5a694685734922df200c9a9d59b7a3a25b7e"
+        },
+        {
+          "name": "sym-issue264-2026-11-07-v1.tar.gz.part-002",
+          "bytes": 33554432,
+          "sha256": "8a0eee705d553d79326cafbdffb27bc2358d69fcf47731ba2472a87e57cb14e4"
+        },
+        {
+          "name": "sym-issue264-2026-11-07-v1.tar.gz.part-003",
+          "bytes": 33554432,
+          "sha256": "e6fb5e522abda4105a4d938ce2ad1edb419e6689045d186adbe1bd25bb0d9da9"
+        },
+        {
+          "name": "sym-issue264-2026-11-07-v1.tar.gz.part-004",
+          "bytes": 33554432,
+          "sha256": "941329aa7c0608f6d692102edc6b434742d780e130cf9a90b313968e0daf28d2"
+        },
+        {
+          "name": "sym-issue264-2026-11-07-v1.tar.gz.part-005",
+          "bytes": 33554432,
+          "sha256": "3bdf88dcafa45674633084cdbac0cfe80a1d97217b1691bf6478572d42491ba4"
+        },
+        {
+          "name": "sym-issue264-2026-11-07-v1.tar.gz.part-006",
+          "bytes": 33554432,
+          "sha256": "aafbb5117e43ef46219827642937dad7b44cf7699a7765805803bc115d80c890"
+        },
+        {
+          "name": "sym-issue264-2026-11-07-v1.tar.gz.part-007",
+          "bytes": 1210735,
+          "sha256": "1c4cf1e64ae90c1ea970d5315d0fe254c286a66306762d4fe8114fb10ee93c42"
+        }
+      ],
+      "extracted_directory": "sym-issue264-2026-11-07-v1",
+      "source_commit": "93bd3b85dfb26e708e96d064f0c8d42cb864d64c",
+      "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-264",
+      "title": "Issue 264: prepared native groups",
+      "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/prepared-groups-issue264-2026-11-07-v1/manifest.json"
+    },
+    {
+      "schema": 1,
+      "artifact_id": "automatic-prepared-issue265-2026-11-07-v1",
+      "name": "sym-issue265-2026-11-07-v1.tar.gz",
+      "bytes": 150367629,
+      "sha256": "6b115c6a6aa7aff1b03191bf9e383a5ceb9849ffe3e7bac5e5a2ed130704e0e9",
+      "parts": [
+        {
+          "name": "sym-issue265-2026-11-07-v1.tar.gz.part-001",
+          "bytes": 33554432,
+          "sha256": "0758ba144cbdd8d9a098f1c2dacd541e76772f6110209fe6e5127229d7eb1fe2"
+        },
+        {
+          "name": "sym-issue265-2026-11-07-v1.tar.gz.part-002",
+          "bytes": 33554432,
+          "sha256": "b4bffcf6a8b3985bf592dfc7ae5b9dcb84cb2a6709c688aebf3857bf5e276504"
+        },
+        {
+          "name": "sym-issue265-2026-11-07-v1.tar.gz.part-003",
+          "bytes": 33554432,
+          "sha256": "da52aec97c8e2a1611203f11b1cb2fc3fddf0e2b48fd828e7148302bc0381211"
+        },
+        {
+          "name": "sym-issue265-2026-11-07-v1.tar.gz.part-004",
+          "bytes": 33554432,
+          "sha256": "63d6bd71a3d37a0e52cff2223c2f0c79a2832ffac1c797bbc06bff764c9176f7"
+        },
+        {
+          "name": "sym-issue265-2026-11-07-v1.tar.gz.part-005",
+          "bytes": 16149901,
+          "sha256": "9c0c44caa0df6998aee23237e39fddba60e09fd58a2610c2ab910dbbabec17e2"
+        }
+      ],
+      "extracted_directory": "sym-issue265-2026-11-07-v1",
+      "source_commit": "b61fe92d278c594dbdbbee93acb64b24f62c0014",
+      "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-265",
+      "title": "Issue 265: automatic guarded preparation",
+      "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/automatic-prepared-issue265-2026-11-07-v1/manifest.json"
+    }
+  ]
+}
