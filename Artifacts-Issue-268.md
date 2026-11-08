@@ -101,4 +101,5 @@ published bytes and correctness; they are not another timing campaign.
 
 Source validation passed 1,502 Python tests (15 skips), 54 replay tests (two skips),
 a separate two-GPU guard and 30 analyzer tests. The independent whole-change review
-found no remaining findings. Issue #268 closes only when PR #281 merges.
+found no remaining findings. All seven GitHub CI checks pass on source/report
+`e98be074f960e5ae5b5610798eebeaadf9136c8d`. Issue #268 closes only when PR #281 merges.

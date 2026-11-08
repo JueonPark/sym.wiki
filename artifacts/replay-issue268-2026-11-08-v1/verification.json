@@ -82,6 +82,71 @@
     "compiler-download.log": {
       "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/compiler-download.log",
       "sha256": "d27581c179fce0a66baca018f7f1709d13517f957208ef78c86ed20051ce46b2"
+    },
+    "delivery-verification.json": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/delivery-verification.json",
+      "sha256": "a48a4fbdca93e6d904482e4d08d396e5dfb30620b0b7f6e13b5940cd3087142d"
+    },
+    "implementation-ledger-final.md": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/implementation-ledger-final.md",
+      "sha256": "8a6bfd4b91229bb30798a50b34687109d1d13eca99e39a862740a7aa2a39d8c2"
     }
+  },
+  "delivery": {
+    "source_revision": "e98be074f960e5ae5b5610798eebeaadf9136c8d",
+    "checks": [
+      {
+        "name": "Run Tests",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42467872834/job/128692171714"
+      },
+      {
+        "name": "clang-tidy",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42467872834/job/128692171699"
+      },
+      {
+        "name": "Torch inventory CPU cp314",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42467872834/job/128691473316"
+      },
+      {
+        "name": "cost-model single implementation",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42467872831/job/128691473156"
+      },
+      {
+        "name": "build",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42467872834/job/128691473149"
+      },
+      {
+        "name": "cpu-wheel",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42467872850/job/128691472987"
+      },
+      {
+        "name": "clang-format",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42467872831/job/128691472951"
+      }
+    ],
+    "pr_url": "https://github.com/JueonPark/sym/pull/281",
+    "ready": true,
+    "linked_issues_open_until_merge": [
+      252,
+      268
+    ],
+    "public_receipt": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification.json",
+    "original_checkout_clean": true,
+    "feature_worktree_clean": true,
+    "no_source_artifact_blobs": true
   }
 }
