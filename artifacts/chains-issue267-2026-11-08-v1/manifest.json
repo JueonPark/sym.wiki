@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "artifact_id": "chains-issue267-2026-11-08-v1",
+  "name": "sym-issue267-2026-11-08-v1.tar.gz",
+  "bytes": 42782635,
+  "sha256": "6374e1cf4e637a32a6d411d976350c2b0aeb2337908e710ded41a3b57ee85330",
+  "parts": [
+    {
+      "name": "sym-issue267-2026-11-08-v1.tar.gz.part-001",
+      "bytes": 33554432,
+      "sha256": "5edf7d597341595cba3485baeabde50a5e1c77b41a13bef3c3466839d1c0afb2"
+    },
+    {
+      "name": "sym-issue267-2026-11-08-v1.tar.gz.part-002",
+      "bytes": 9228203,
+      "sha256": "dfb216927ec259c70155707071e96332146ba722501bb162a36cfa275392b6e6"
+    }
+  ],
+  "extracted_directory": "sym-issue267-2026-11-08-v1",
+  "source_commit": "d0004d8e41063deaa0ed4a5ccc79c7e2219ae715",
+  "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-267",
+  "title": "Issue 267: automatic ordered-chain specialization",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/manifest.json"
+}
