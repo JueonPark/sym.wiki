@@ -171,6 +171,25 @@
       "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-265",
       "title": "Issue 265: automatic guarded preparation",
       "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/automatic-prepared-issue265-2026-11-07-v1/manifest.json"
+    },
+    {
+      "schema": 1,
+      "artifact_id": "memory-issue266-2026-11-08-v1",
+      "name": "sym-issue266-2026-11-08-v1.tar.gz",
+      "bytes": 21429678,
+      "sha256": "02279f5593c68370ffbb382ee36ba8f9aad753419d288857a6c28f5d37a89806",
+      "parts": [
+        {
+          "name": "sym-issue266-2026-11-08-v1.tar.gz.part-001",
+          "bytes": 21429678,
+          "sha256": "02279f5593c68370ffbb382ee36ba8f9aad753419d288857a6c28f5d37a89806"
+        }
+      ],
+      "extracted_directory": "sym-issue266-2026-11-08-v1",
+      "source_commit": "6fb30b68e394a394fac74f74c002667d5105f249",
+      "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-266",
+      "title": "Issue 266: budgeted output lifetimes",
+      "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/memory-issue266-2026-11-08-v1/manifest.json"
     }
   ]
 }

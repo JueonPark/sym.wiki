@@ -10,6 +10,8 @@
 
 [Issue 265: automatic guarded preparation](Artifacts-Issue-265)
 
+[Issue 266: budgeted output lifetimes](Artifacts-Issue-266)
+
 [Artifact management](Artifact-Management)
 
 [Migration verification](Artifacts-Migration-2026-11-07)
