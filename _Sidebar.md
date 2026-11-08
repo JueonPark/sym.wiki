@@ -12,6 +12,10 @@
 
 [Issue 266: budgeted output lifetimes](Artifacts-Issue-266)
 
+[Issue 267: automatic ordered-chain specialization](Artifacts-Issue-267)
+
+[Issue 268: bounded GPU-region replay](Artifacts-Issue-268)
+
 [Artifact management](Artifact-Management)
 
 [Migration verification](Artifacts-Migration-2026-11-07)

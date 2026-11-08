@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "artifact_id": "replay-issue268-2026-11-08-v1",
+  "name": "sym-issue268-2026-11-08-v1.tar.gz",
+  "bytes": 178821395,
+  "sha256": "937ff44c7d3b8759000595c19360c91ad6adff03bf559617e23cdfdfc2893ecc",
+  "parts": [
+    {
+      "name": "sym-issue268-2026-11-08-v1.tar.gz.part-001",
+      "bytes": 33554432,
+      "sha256": "4bb57c8b99c3e53455f76b725be28864c7d50e238b7da7cd70eff4baec4fc4d7"
+    },
+    {
+      "name": "sym-issue268-2026-11-08-v1.tar.gz.part-002",
+      "bytes": 33554432,
+      "sha256": "8eef945918fe5496c6b34b4f3cd656573ca9c2ba69edf81de08c0bccdcf9e58b"
+    },
+    {
+      "name": "sym-issue268-2026-11-08-v1.tar.gz.part-003",
+      "bytes": 33554432,
+      "sha256": "b4567db814d9dd164545f1105d2e2d91445eff5bd0dd9c0d984dc963f8f6ad6f"
+    },
+    {
+      "name": "sym-issue268-2026-11-08-v1.tar.gz.part-004",
+      "bytes": 33554432,
+      "sha256": "73ef519e0620fedef11b341946c2d66073a753d59e07d4215d8660fd6f1e24d1"
+    },
+    {
+      "name": "sym-issue268-2026-11-08-v1.tar.gz.part-005",
+      "bytes": 33554432,
+      "sha256": "273ee875d9c9f104422de85e48cfc4f40331d897cea1bd093dbdbc2449956900"
+    },
+    {
+      "name": "sym-issue268-2026-11-08-v1.tar.gz.part-006",
+      "bytes": 11049235,
+      "sha256": "1149bf51e2109cff5efac6a2568119d94e473d2d19d1762ea4d0e588d23f11fb"
+    }
+  ],
+  "extracted_directory": "sym-issue268-2026-11-08-v1",
+  "source_commit": "e98be074f960e5ae5b5610798eebeaadf9136c8d",
+  "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-268",
+  "title": "Issue 268: bounded GPU-region replay",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/manifest.json"
+}
