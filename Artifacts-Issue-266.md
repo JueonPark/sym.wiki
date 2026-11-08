@@ -92,6 +92,13 @@ unexpected worker errors stop execution. Pilot data never enters acceptance.
 
 ## Publication verification
 
-Pending the fresh anonymous download after initial publication. PR #279 remains
-a draft until download, every internal file, exact CPU reanalysis and runtime
-reconstruction have been checked. Issue #266 closes only on PR merge.
+Verified on 2026-11-08 using fresh anonymous downloads of this archive and both
+pinned dependencies: all 3,465 packaged files, 72 measurement source files,
+53 reconstructed runtime files and 24 original input files match their hashes.
+Standard-library-only CPU reanalysis reproduces both `analysis.json` and
+`tables.md` byte for byte. All seven CI checks pass on final source `6fb30b6`.
+
+[Machine-readable publication verification](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/memory-issue266-2026-11-08-v1/verification.json)
+records checksums, commands, dependencies and CI links. This verifies the
+published evidence; it does not constitute a new GPU campaign. Issue #266 closes
+only when PR #279 merges.

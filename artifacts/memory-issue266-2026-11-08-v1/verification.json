@@ -1,0 +1,208 @@
+{
+  "schema": 1,
+  "artifact_id": "memory-issue266-2026-11-08-v1",
+  "verified_at_utc": "2026-11-08T01:46:05.163633+00:00",
+  "source_revision": "6fb30b68e394a394fac74f74c002667d5105f249",
+  "measurement_revision": "119bd7f587213967c1c3fd770dd6a71dcd14cc33",
+  "wiki_archive_publication_revision": "2818022ec330c1907a0dc524b1719ce65173d437",
+  "anonymous_download": {
+    "verified": true,
+    "archive": "sym-issue266-2026-11-08-v1.tar.gz",
+    "bytes": 21429678,
+    "sha256": "02279f5593c68370ffbb382ee36ba8f9aad753419d288857a6c28f5d37a89806",
+    "helper_sha256": "f8475b9b97513a113037a95a9d508787e74302c93a23fb9489ad735f4c7aabe2",
+    "authentication": "none (Python urllib)"
+  },
+  "internal_files": {
+    "verified": true,
+    "count": 3465
+  },
+  "measurement_source_files": {
+    "verified": true,
+    "count": 72
+  },
+  "reconstructed_runtime": {
+    "verified": true,
+    "files": 53,
+    "method": "Fresh anonymous issue 265 runtime/reviewed plus issue 266 runtime-overlay; hashes match accepted provenance. No new GPU measurements were performed during publication verification."
+  },
+  "original_inputs": {
+    "verified": true,
+    "count": 24
+  },
+  "dependencies": [
+    {
+      "archive": "sym-issue265-2026-11-07-v1.tar.gz",
+      "sha256": "6b115c6a6aa7aff1b03191bf9e383a5ceb9849ffe3e7bac5e5a2ed130704e0e9",
+      "anonymous_download_verified": true
+    },
+    {
+      "archive": "sym-experiments-2026-11-04-v1.tar.gz",
+      "sha256": "2c74fb19fb46abff47058ccec9f5ba2bba794e7f93c39fcc4edeb9db6d220328",
+      "anonymous_download_verified": true
+    }
+  ],
+  "cpu_reanalysis": {
+    "verified": true,
+    "command": "python3 -X utf8 -B -S source/bench/issue266/analyze.py evidence/acceptance",
+    "byte_identical": {
+      "analysis.json": "1b72b8138d08eb3ba43b32f765a21bf5edaed1903e35718ad353cb3aed4d4f09",
+      "tables.md": "be9c41a9c368ffb82514a63ce6473a4aff4a6a980995cb4700e0c632a31799b7"
+    },
+    "jobs": 360,
+    "outcomes": {
+      "success": 336,
+      "oom": 24
+    },
+    "excluded_contaminated_attempts": 0
+  },
+  "source_ci": {
+    "revision": "6fb30b68e394a394fac74f74c002667d5105f249",
+    "all_success": true,
+    "checks": [
+      {
+        "name": "clang-tidy",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/JueonPark/sym/actions/runs/42434935088/job/128592389194"
+      },
+      {
+        "name": "Run Tests",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/JueonPark/sym/actions/runs/42434935088/job/128592389174"
+      },
+      {
+        "name": "cpu-wheel",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/JueonPark/sym/actions/runs/42434935149/job/128591644024"
+      },
+      {
+        "name": "cost-model single implementation",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/JueonPark/sym/actions/runs/42434935060/job/128591644003"
+      },
+      {
+        "name": "build",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/JueonPark/sym/actions/runs/42434935088/job/128591643974"
+      },
+      {
+        "name": "Torch inventory CPU cp314",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/JueonPark/sym/actions/runs/42434935088/job/128591643875"
+      },
+      {
+        "name": "clang-format",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/JueonPark/sym/actions/runs/42434935060/job/128591643823"
+      }
+    ]
+  },
+  "anonymous_public_links": [
+    {
+      "url": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-266",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-266",
+      "bytes": 193108,
+      "sha256": "895be1841eb9172d67d8457dda76d5c58b166ac6d611acb453c1594cef75146a"
+    },
+    {
+      "url": "https://github.com/JueonPark/sym/wiki/Artifacts",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/wiki/Artifacts",
+      "bytes": 184000,
+      "sha256": "6c5b5b084ba44ff80779f6db7a5f6c11c8b0b0b1c44df195b2ab38d1ae2d884c"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/memory-issue266-2026-11-08-v1/manifest.json",
+      "status": 200,
+      "final_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/memory-issue266-2026-11-08-v1/manifest.json",
+      "bytes": 608,
+      "sha256": "e2f56ca7c66d485c8ccbae988cbc3a8c2591497194ef0b38e8505920c42a9b2c"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/memory-issue266-2026-11-08-v1/SHA256SUMS",
+      "status": 200,
+      "final_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/memory-issue266-2026-11-08-v1/SHA256SUMS",
+      "bytes": 209,
+      "sha256": "2d625a6ad14bb0a794d8be3538275d4a2495af6b44a9688691808c963aabc22d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/catalog.json",
+      "status": 200,
+      "final_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/catalog.json",
+      "bytes": 8235,
+      "sha256": "2905eba5cf47294f152bf8a423e5a4a222cc6ab24d3e9c83157e3491f5a64abc"
+    },
+    {
+      "url": "https://github.com/JueonPark/sym/blob/6fb30b68e394a394fac74f74c002667d5105f249/bench/issue266/RESULTS.md",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/blob/6fb30b68e394a394fac74f74c002667d5105f249/bench/issue266/RESULTS.md",
+      "bytes": 265479,
+      "sha256": "5eb26decc9c72515f67bbddca4ec867d751517ed2e320f82fa8f3a374fddaf04"
+    },
+    {
+      "url": "https://github.com/JueonPark/sym/blob/6fb30b68e394a394fac74f74c002667d5105f249/bench/issue266/TABLES.md",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/blob/6fb30b68e394a394fac74f74c002667d5105f249/bench/issue266/TABLES.md",
+      "bytes": 617964,
+      "sha256": "dce20586583938ddf02c09a09b6f06192ad42a06cbc96e36607b6e63d03eb655"
+    },
+    {
+      "url": "https://github.com/JueonPark/sym/blob/6fb30b68e394a394fac74f74c002667d5105f249/bench/issue266/PROTOCOL.md",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/blob/6fb30b68e394a394fac74f74c002667d5105f249/bench/issue266/PROTOCOL.md",
+      "bytes": 226973,
+      "sha256": "691bbac3399db60e24e99ac803b38d95c17b277178b7526f50cd4d5b3dec960d"
+    },
+    {
+      "url": "https://github.com/JueonPark/sym/blob/6fb30b68e394a394fac74f74c002667d5105f249/docs/budgeted-transfer-memory.md",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/blob/6fb30b68e394a394fac74f74c002667d5105f249/docs/budgeted-transfer-memory.md",
+      "bytes": 227694,
+      "sha256": "90baab7469f54fdc672e8e11ab6ae6851e8da149d259bd6fcf56b44cea5d0532"
+    },
+    {
+      "url": "https://github.com/JueonPark/sym/blob/6fb30b68e394a394fac74f74c002667d5105f249/bench/issue266/REVIEW.md",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/blob/6fb30b68e394a394fac74f74c002667d5105f249/bench/issue266/REVIEW.md",
+      "bytes": 194858,
+      "sha256": "f6dc0c992ed502d7176c84b1f870d1d09a528cdc8faf8cedde71dabb105bf941"
+    },
+    {
+      "url": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-265",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-265",
+      "bytes": 206071,
+      "sha256": "1ff60c7d6396cfab122bed4f8b41c5e9cfb15ef06970d67419004803400e9459"
+    },
+    {
+      "url": "https://github.com/JueonPark/sym/wiki/Artifacts-Experiments-2026-11-04",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/wiki/Artifacts-Experiments-2026-11-04",
+      "bytes": 200267,
+      "sha256": "9883a757314707de16d8361d6ffdd098571bfd2c5697db534ddb1560148f2cc8"
+    },
+    {
+      "url": "https://github.com/JueonPark/sym/pull/279",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/pull/279",
+      "bytes": 271399,
+      "sha256": "f6ef258266dccd09ee25f20d3e4ab419915e3230224d7e1f16fca81776f9963d"
+    },
+    {
+      "url": "https://github.com/JueonPark/sym/issues/266",
+      "status": 200,
+      "final_url": "https://github.com/JueonPark/sym/issues/266",
+      "bytes": 230165,
+      "sha256": "e0cefb076b4826803f6d11b49678aabbfb6c7875ed86d60e47daf21cc2d1138e"
+    }
+  ],
+  "scope": "Archive/data reproducibility, dependency reconstruction, source provenance and source CI. Performance remains qualified only for the environment and protocol documented in the report."
+}
