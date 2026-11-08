@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "verified_at": "2026-11-08T04:30:15.177120+00:00",
+  "artifact_id": "chains-issue267-2026-11-08-v1",
+  "archive_sha256": "6374e1cf4e637a32a6d411d976350c2b0aeb2337908e710ded41a3b57ee85330",
+  "anonymous_downloads": [
+    {
+      "manifest": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/manifest.json",
+      "sha256": "6374e1cf4e637a32a6d411d976350c2b0aeb2337908e710ded41a3b57ee85330",
+      "bytes": 42782635
+    },
+    {
+      "manifest": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/automatic-prepared-issue265-2026-11-07-v1/manifest.json",
+      "sha256": "6b115c6a6aa7aff1b03191bf9e383a5ceb9849ffe3e7bac5e5a2ed130704e0e9",
+      "bytes": 150367629
+    }
+  ],
+  "source_revision": "d0004d8e41063deaa0ed4a5ccc79c7e2219ae715",
+  "measurement_revision": "18e12e30218a736bdbec121300f1eac97af9498a",
+  "canonical_analysis_python": "3.10.12 (main, Sep 11 2024, 15:47:36) [GCC 11.4.0]",
+  "verified_inventory_files": 14206,
+  "verified_measurement_source_files": 236,
+  "verified_runtime_files": {
+    "baseline": 48,
+    "candidate": 52
+  },
+  "verified_plan_files": 2520,
+  "analysis_sha256": "6d158bb9e0480de2f0278ba1cd48dc035a1a96a72877c7b0aa414ad51b2dd59d",
+  "tables_sha256": "ed02a49cb19443f08ea4ce74be955cad3450dbd809ad864133502bd915f0bae2",
+  "comparison_summary_sha256": "6456ce80ef1ecaa2da2ddb52513678194e573c3feeebbc5200e9437f87c88ab7",
+  "byte_identical_reanalysis": true,
+  "acceptance": {
+    "jobs": 36,
+    "timed_output_checks": 93600,
+    "consumer_output_checks": 3600,
+    "excluded_attempts": 0
+  },
+  "relocated_cpu_checks": 4,
+  "new_gpu_campaign": false,
+  "commands": [
+    {
+      "command": [
+        "/usr/bin/python3",
+        "-X",
+        "utf8",
+        "-B",
+        "-S",
+        "/home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1/scripts/verify.py",
+        "/home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1",
+        "--compiler",
+        "/home/jueonpark/sym-issue267-20261108/public-verification/dependencies/sym-issue265-2026-11-07-v1/runtime/reviewed/sym/tools/sym-reloc-export"
+      ],
+      "log": "verify-files.log",
+      "exit_code": 0
+    },
+    {
+      "command": [
+        "/usr/bin/python3",
+        "-X",
+        "utf8",
+        "-B",
+        "-S",
+        "/home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1/source/bench/issue267/analyze.py",
+        "/home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1/evidence/acceptance"
+      ],
+      "log": "reanalysis.log",
+      "exit_code": 0
+    },
+    {
+      "command": [
+        "/usr/bin/python3",
+        "-X",
+        "utf8",
+        "-B",
+        "-S",
+        "/home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1/evidence/summarize-results.py"
+      ],
+      "log": "comparisons.log",
+      "exit_code": 0
+    },
+    {
+      "command": [
+        "/tmp/sym-210-venv/bin/python",
+        "-B",
+        "/home/jueonpark/sym-issue267-20261108/public-verification/relocated-cpu-smoke.py"
+      ],
+      "log": "relocated-baseline.log",
+      "exit_code": 0
+    },
+    {
+      "command": [
+        "/tmp/sym-210-venv/bin/python",
+        "-B",
+        "/home/jueonpark/sym-issue267-20261108/public-verification/relocated-cpu-smoke.py"
+      ],
+      "log": "relocated-candidate.log",
+      "exit_code": 0
+    }
+  ],
+  "ci": [
+    {
+      "name": "clang-tidy",
+      "conclusion": "success",
+      "head_sha": "d0004d8e41063deaa0ed4a5ccc79c7e2219ae715",
+      "html_url": "https://github.com/JueonPark/sym/actions/runs/42446690840/job/128627580327"
+    },
+    {
+      "name": "Run Tests",
+      "conclusion": "success",
+      "head_sha": "d0004d8e41063deaa0ed4a5ccc79c7e2219ae715",
+      "html_url": "https://github.com/JueonPark/sym/actions/runs/42446690840/job/128627580305"
+    },
+    {
+      "name": "Torch inventory CPU cp314",
+      "conclusion": "success",
+      "head_sha": "d0004d8e41063deaa0ed4a5ccc79c7e2219ae715",
+      "html_url": "https://github.com/JueonPark/sym/actions/runs/42446690840/job/128626984255"
+    },
+    {
+      "name": "clang-format",
+      "conclusion": "success",
+      "head_sha": "d0004d8e41063deaa0ed4a5ccc79c7e2219ae715",
+      "html_url": "https://github.com/JueonPark/sym/actions/runs/42446690877/job/128626984126"
+    },
+    {
+      "name": "build",
+      "conclusion": "success",
+      "head_sha": "d0004d8e41063deaa0ed4a5ccc79c7e2219ae715",
+      "html_url": "https://github.com/JueonPark/sym/actions/runs/42446690840/job/128626984094"
+    },
+    {
+      "name": "cost-model single implementation",
+      "conclusion": "success",
+      "head_sha": "d0004d8e41063deaa0ed4a5ccc79c7e2219ae715",
+      "html_url": "https://github.com/JueonPark/sym/actions/runs/42446690877/job/128626983956"
+    },
+    {
+      "name": "cpu-wheel",
+      "conclusion": "success",
+      "head_sha": "d0004d8e41063deaa0ed4a5ccc79c7e2219ae715",
+      "html_url": "https://github.com/JueonPark/sym/actions/runs/42446690827/job/128626983791"
+    }
+  ],
+  "publication_verified": true,
+  "verification_logs": {
+    "verify-files.log": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/verify-files.log",
+    "reanalysis.log": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/reanalysis.log",
+    "comparisons.log": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/comparisons.log",
+    "relocated-baseline.log": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/relocated-baseline.log",
+    "relocated-candidate.log": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/relocated-candidate.log",
+    "relocated-cpu-smoke.py": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/relocated-cpu-smoke.py"
+  }
+}

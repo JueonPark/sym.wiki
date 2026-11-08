@@ -1,0 +1,5 @@
+main-producer {'count': 36, 'improved': 36, 'regressed_over_5pct': 0, 'geomean_speedup': 2.5875370938193893, 'folded_beats_unfused': 36, 'folded_beats_manual': 27, 'folded_beats_fastest': 25}
+main-completed_h2d {'count': 36, 'improved': 36, 'regressed_over_5pct': 0, 'geomean_speedup': 1.9189393523470843, 'folded_beats_unfused': 36, 'folded_beats_manual': 30, 'folded_beats_fastest': 28}
+heldout-producer {'count': 16, 'improved': 15, 'regressed_over_5pct': 0, 'geomean_speedup': 2.1062203525128096, 'folded_beats_unfused': 15, 'folded_beats_manual': 3, 'folded_beats_fastest': 11}
+heldout-completed_h2d {'count': 16, 'improved': 14, 'regressed_over_5pct': 0, 'geomean_speedup': 1.6596633727484784, 'folded_beats_unfused': 15, 'folded_beats_manual': 4, 'folded_beats_fastest': 12}
+consumer-completed_consumer {'count': 4, 'improved': 3, 'regressed_over_5pct': 1, 'geomean_speedup': 1.973212632556207, 'folded_beats_unfused': 4, 'folded_beats_manual': 4, 'folded_beats_fastest': 2}

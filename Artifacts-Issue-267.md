@@ -38,7 +38,7 @@ All remaining losses, setup costs, p95s and per-round variation are retained.
 - Final source/report revision: `d0004d8e41063deaa0ed4a5ccc79c7e2219ae715`
 - [Download manifest](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/manifest.json) · [Part/archive checksums](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/SHA256SUMS)
 
-The archive includes 14,206 files: final and baseline source, both exact host
+The archive includes 14,206 inventoried files plus their checksum manifest: final and baseline source, both exact host
 runtimes, all accepted raw samples/audits/generated plans/Inductor caches,
 excluded pilots, diagnostic profiles, original E1 control sources and regression
 logs. All 2,520 measured plans match their hashes and materialization boundaries;
@@ -89,6 +89,15 @@ unexpected worker failures stop execution.
 
 ## Publication verification
 
-Anonymous download and canonical reanalysis verification are being completed
-before PR #280 is marked ready. The verification record will be linked here.
+Verified on 2026-11-08 using fresh anonymous downloads of this archive and the
+pinned compiler dependency. All 14,206 inventoried files, 236 measurement source
+files, both runtimes (48 baseline / 52 candidate files), and 2,520 plans match
+their hashes. CPython 3.10.12 standard-library reanalysis reproduces
+`analysis.json`, `tables.md` and the comparison summary byte for byte. Both
+relocated runtimes pass two CPU numerical smoke cases with their loaded library
+paths checked. All seven CI checks pass on final source `d0004d8`.
+
+[Machine-readable verification](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/chains-issue267-2026-11-08-v1/verification.json)
+links the public logs and records commands, hashes, dependency and CI results.
+These checks verify the published evidence; they are not a new GPU campaign.
 Issue #267 closes only when PR #280 merges.

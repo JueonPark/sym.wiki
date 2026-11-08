@@ -1,0 +1,7 @@
+Verified 14206 files under /home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1
+Verified 2520 measured plan files and matched materialization boundaries
+Verified 236 files under /home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1/source
+Verified 48 files under /home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1/runtime/baseline
+Verified 236 files under /home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1/source
+Verified 52 files under /home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1/runtime/candidate
+Verified shared compiler: /home/jueonpark/sym-issue267-20261108/public-verification/dependencies/sym-issue265-2026-11-07-v1/runtime/reviewed/sym/tools/sym-reloc-export

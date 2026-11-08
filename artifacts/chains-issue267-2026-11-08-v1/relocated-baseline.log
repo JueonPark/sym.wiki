@@ -1,0 +1,1 @@
+{"runtime": "/home/jueonpark/sym-issue267-20261108/public-verification/sym-issue267-2026-11-08-v1/runtime/baseline", "cases": [{"family": "rank3_chain", "kernels": ["tiled_transpose"], "correct": true}, {"family": "dequant_transpose", "kernels": ["tiled_transpose"], "correct": true}]}
