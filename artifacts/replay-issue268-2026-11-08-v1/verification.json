@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "date": "2026-11-08",
+  "artifact_id": "replay-issue268-2026-11-08-v1",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/manifest.json",
+  "archive_sha256": "937ff44c7d3b8759000595c19360c91ad6adff03bf559617e23cdfdfc2893ecc",
+  "archive_bytes": 178821395,
+  "source_revision": "e98be074f960e5ae5b5610798eebeaadf9136c8d",
+  "measurement_revision": "1f0578c8eb5089eff807f96907a32dc1cc5fdaf1",
+  "anonymous_download": true,
+  "inventory_files": 30146,
+  "canonical_python": [
+    3,
+    10,
+    12
+  ],
+  "byte_identical_files": {
+    "measurements.json": "69aa3a4545e92dbc2943f6d3308146a87bb30a8a18c69afaeb9df885e0b91034",
+    "measurements.md": "b01ce5b39cb0d382314235b0f07cd35144fc4f0bafe918e298de7a267c568849",
+    "comparisons.json": "9e3a5bdbb5062cde97beb86099d83603173fe544c292fecfb6ff8a7056ac05c4",
+    "parent-targets.json": "3b7d5f82a5b4ae6002e699daebf28f3526ac6797f85c14aeea2fad1424249722",
+    "supplements.json": "fdc541187b4da61d21f7d7eeafb5d1d74f435543e521df1cacdbba72bfcac046",
+    "TABLES.md": "b9e0d615d2a3cc3fd6d8dbc3ee86f9a9bf22c5bd29e7f1b060e7b13ab4135d5a",
+    "RESULTS.md": "b0504f1c2ebdc2f6359ff9318e934207a45d33fc6cb36694ce61ce3be4724cdd"
+  },
+  "runtime": {
+    "scope": "relocated functional verification; not performance qualification",
+    "source_revision": "e98be074f960e5ae5b5610798eebeaadf9136c8d",
+    "measurement_revision": "1f0578c8eb5089eff807f96907a32dc1cc5fdaf1",
+    "torch": "2.14.0+cu126",
+    "python": [
+      3,
+      14,
+      7
+    ],
+    "gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "modules": {
+      "reloc_torch": "/home/jueonpark/sym-issue268-20261108/public-verification/sym-issue268-2026-11-08-v1/runtime/python/reloc_torch/__init__.py",
+      "pyreloc": "/home/jueonpark/sym-issue268-20261108/public-verification/sym-issue268-2026-11-08-v1/runtime/python/pyreloc/__init__.py"
+    },
+    "native_libraries": [
+      "/home/jueonpark/sym-issue268-20261108/public-verification/sym-issue268-2026-11-08-v1/runtime/libreloc/libreloc_runtime.so"
+    ],
+    "compiler": "/home/jueonpark/sym-issue268-20261108/public-verification/compiler/sym-issue265-2026-11-07-v1/runtime/reviewed/sym/tools/sym-reloc-export",
+    "pytest_exit_code": 0
+  },
+  "compiler_dependency_sha256": "6b115c6a6aa7aff1b03191bf9e383a5ceb9849ffe3e7bac5e5a2ed130704e0e9",
+  "scope": "Published-byte integrity, saved-data reproduction and relocated functional checks; not a new timing campaign",
+  "logs": {
+    "download.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/download.log",
+      "sha256": "eef9f9a152e35712017e907f44f035a6188391cc1696ab9076045c170a53955b"
+    },
+    "inventory.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/inventory.log",
+      "sha256": "5fff195df79d633fd80fcc3f680610aedf6627f57ec3b6f165da9b8286d2cce9"
+    },
+    "analysis.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/analysis.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tables.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/tables.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "results.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/results.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "runtime.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/runtime.log",
+      "sha256": "13ee4603132cfd7f6733d0e39f6965a427c90f903ff0db9c09cb39be76eb55f0"
+    },
+    "runtime-verification.json": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/runtime-verification.json",
+      "sha256": "fb5f6bc15aff04f6c9e3d3e4d6209f59c365db37d52dd83d01ae124800c5a89a"
+    },
+    "verify_public.py": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/verify_public.py",
+      "sha256": "1458435971614bf2962e3d797f19159e466307163a366bb928239b25882d847e"
+    },
+    "compiler-download.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification/compiler-download.log",
+      "sha256": "d27581c179fce0a66baca018f7f1709d13517f957208ef78c86ed20051ce46b2"
+    }
+  }
+}

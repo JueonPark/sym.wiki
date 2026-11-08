@@ -1,0 +1,37 @@
+.....................s.............s....................                 [100%]
+=============================== warnings summary ===============================
+libreloc/python/tests/torch_frontend/test_gpu_replay.py::test_forward_ad_is_explicitly_rejected
+  /tmp/sym-210-venv/lib/python3.14/site-packages/torch/jit/_script.py:1485: FutureWarning: `torch.jit.script` is not supported in Python 3.14+ and may break. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+libreloc/python/tests/torch_frontend/test_gpu_replay.py::test_unsupported_layout_is_rejected_before_stream_recording[csr]
+  /home/jueonpark/sym-issue268-20261108/public-verification/sym-issue268-2026-11-08-v1/source/libreloc/python/tests/torch_frontend/test_gpu_replay.py:503: UserWarning: Sparse CSR tensor support is in beta state. If you miss a functionality in the sparse tensor support, please submit a feature request to https://github.com/pytorch/pytorch/issues. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/SparseCsrTensorImpl.cpp:49.)
+    value = x.to_sparse() if layout == 'coo' else x.to_sparse_csr()
+
+libreloc/python/tests/torch_frontend/test_gpu_replay.py::test_unsupported_layout_is_rejected_before_stream_recording[nested]
+  /tmp/sym-210-venv/lib/python3.14/site-packages/torch/nested/__init__.py:255: UserWarning: The PyTorch API of nested tensors is in prototype stage and will change in the near future. We recommend specifying layout=torch.jagged when constructing a nested tensor, as this layout receives active development, has better operator coverage, and works with torch.compile. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/NestedTensorImpl.cpp:177.)
+    return _nested.nested_tensor(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+54 passed, 2 skipped, 3 warnings in 4.94s
+Verified relocated Python/native paths: {
+  "scope": "relocated functional verification; not performance qualification",
+  "source_revision": "e98be074f960e5ae5b5610798eebeaadf9136c8d",
+  "measurement_revision": "1f0578c8eb5089eff807f96907a32dc1cc5fdaf1",
+  "torch": "2.14.0+cu126",
+  "python": [
+    3,
+    14,
+    7
+  ],
+  "gpu": "NVIDIA GeForce RTX 2080 Ti",
+  "modules": {
+    "reloc_torch": "/home/jueonpark/sym-issue268-20261108/public-verification/sym-issue268-2026-11-08-v1/runtime/python/reloc_torch/__init__.py",
+    "pyreloc": "/home/jueonpark/sym-issue268-20261108/public-verification/sym-issue268-2026-11-08-v1/runtime/python/pyreloc/__init__.py"
+  },
+  "native_libraries": [
+    "/home/jueonpark/sym-issue268-20261108/public-verification/sym-issue268-2026-11-08-v1/runtime/libreloc/libreloc_runtime.so"
+  ],
+  "compiler": "/home/jueonpark/sym-issue268-20261108/public-verification/compiler/sym-issue265-2026-11-07-v1/runtime/reviewed/sym/tools/sym-reloc-export",
+  "pytest_exit_code": 0
+}

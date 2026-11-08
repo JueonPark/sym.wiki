@@ -88,9 +88,17 @@ This functional check is separate from a new performance campaign.
 
 ## Publication verification
 
-Anonymous download, exact analysis reproduction and relocated CUDA correctness
-are being checked against the newly published bytes. The completed receipt will
-be linked here before PR #281 is marked ready. Source validation passed 1,502 Python
-tests (15 skips), 54 replay tests (two skips), a separate two-GPU guard and 30 analyzer
-tests. The independent whole-change review found no remaining findings.
-Issue #268 closes only when PR #281 merges.
+Verified on 2026-11-08 from fresh anonymous downloads of this archive and its pinned
+compiler dependency. All 30,146 inventoried files, 77 measurement source files,
+77 diagnostic source files, 43 runtime files and 23 original control files match.
+CPython 3.10.12 reproduces five analysis files and both rendered reports byte for byte.
+The downloaded runtime passes 54 replay tests (two explicit skips) and loads its own
+Python/native files, verified by module paths and process mappings.
+
+[Machine-readable receipt](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/replay-issue268-2026-11-08-v1/verification.json)
+links the download, inventory, analysis and functional-check logs. These checks verify
+published bytes and correctness; they are not another timing campaign.
+
+Source validation passed 1,502 Python tests (15 skips), 54 replay tests (two skips),
+a separate two-GPU guard and 30 analyzer tests. The independent whole-change review
+found no remaining findings. Issue #268 closes only when PR #281 merges.
