@@ -1,0 +1,18 @@
+download.log: passed
+compiler-download.log: passed
+inventory.log: passed
+analysis.log: passed
+profiles.log: passed
+tables.log: passed
+results.log: passed
+Seven analysis/profile/report files reproduce byte-for-byte
+Traceback (most recent call last):
+  File "/home/jueonpark/sym-issue269-20261108/public-verification/verify_public.py", line 103, in <module>
+    main()
+  File "/home/jueonpark/sym-issue269-20261108/public-verification/verify_public.py", line 85, in main
+    run([str(args.gpu_python.resolve()), '-B', str(root / 'scripts/verify_runtime.py'),
+  File "/home/jueonpark/sym-issue269-20261108/public-verification/verify_public.py", line 37, in run
+    subprocess.run(command, cwd=cwd, env=env, stdout=output,
+  File "/usr/lib/python3.10/subprocess.py", line 526, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/home/jueonpark/.local/share/uv/python/cpython-3.14.7-linux-x86_64-gnu/bin/python3.14', '-B', '/home/jueonpark/sym-issue269-20261108/public-verification/sym-issue269-2026-11-09-v1/scripts/verify_runtime.py', '/home/jueonpark/sym-issue269-20261108/public-verification/sym-issue269-2026-11-09-v1', '--compiler', '/home/jueonpark/sym-issue269-20261108/public-verification/compiler/sym-issue265-2026-11-07-v1/runtime/reviewed/sym/tools/sym-reloc-export', '--receipt', '/home/jueonpark/sym-issue269-20261108/public-verification/runtime-verification.json']' returned non-zero exit status 1.

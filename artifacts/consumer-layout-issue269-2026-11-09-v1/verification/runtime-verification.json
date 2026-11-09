@@ -1,0 +1,21 @@
+{
+  "scope": "relocated functional verification; not performance qualification",
+  "source_revision": "fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e",
+  "measurement_revision": "510889bbc9a8060e914a8ec0ac3f22fd4e2ce208",
+  "torch": "2.14.0+cu126",
+  "python": [
+    3,
+    14,
+    7
+  ],
+  "gpu": "NVIDIA GeForce RTX 2080 Ti",
+  "modules": {
+    "reloc_torch": "/home/jueonpark/sym-issue269-20261108/public-verification/sym-issue269-2026-11-09-v1/runtime/python/reloc_torch/__init__.py",
+    "pyreloc": "/home/jueonpark/sym-issue269-20261108/public-verification/sym-issue269-2026-11-09-v1/runtime/python/pyreloc/__init__.py"
+  },
+  "native_libraries": [
+    "/home/jueonpark/sym-issue269-20261108/public-verification/sym-issue269-2026-11-09-v1/runtime/libreloc/libreloc_runtime.so"
+  ],
+  "compiler": "/home/jueonpark/sym-issue269-20261108/public-verification/compiler/sym-issue265-2026-11-07-v1/runtime/reviewed/sym/tools/sym-reloc-export",
+  "pytest_exit_code": 0
+}

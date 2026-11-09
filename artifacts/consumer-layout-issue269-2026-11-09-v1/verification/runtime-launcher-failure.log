@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "/home/jueonpark/sym-issue269-20261108/public-verification/sym-issue269-2026-11-09-v1/scripts/verify_runtime.py", line 45, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/jueonpark/sym-issue269-20261108/public-verification/sym-issue269-2026-11-09-v1/scripts/verify_runtime.py", line 22, in main
+    import torch
+ModuleNotFoundError: No module named 'torch'

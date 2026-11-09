@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "verified_at": "2026-11-09T04:23:36.391689+00:00",
+  "artifact_id": "consumer-layout-issue269-2026-11-09-v1",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/manifest.json",
+  "archive_sha256": "65a412945300825929c82022620ebbee88cd2449a7882439b95761d655ac52f9",
+  "archive_bytes": 217212575,
+  "source_revision": "fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e",
+  "measurement_revision": "510889bbc9a8060e914a8ec0ac3f22fd4e2ce208",
+  "anonymous_download": true,
+  "inventory_files": 46036,
+  "canonical_python": [
+    3,
+    10,
+    12
+  ],
+  "byte_identical_files": {
+    "measurements.json": "c20615f8422d65ad740767b4eaac59c9617d85b5a87303b786af738fe3fdbffc",
+    "supplements.json": "dfa2d58ab38d7f55bf8073c28c6878df8f5dcdaa73102d51e85312d3666f742a",
+    "comparisons.json": "3ff42887e26a1543b6a57462e0e79fcaad8a00e6fa236e0bbd72002a2710d7cf",
+    "parent-targets.json": "8b3d0806b79d2954e64ce11aeae7db64a8a6814285fb7a6b3a7b0d2cb6c4a0ef",
+    "profile-summary.json": "b19e37fd047f4d6ae351c1933fe9da8479af21eeee7553a166cd0bc168f7494e",
+    "TABLES.md": "22dbf10305b7835637aedbfa5ef5715c2dc9f814581a9c622edb117781290d44",
+    "RESULTS.md": "4e0f263ae642031b8cf907f3246ead5850822082f42d213766aaf57a1921706b"
+  },
+  "runtime": {
+    "scope": "relocated functional verification; not performance qualification",
+    "source_revision": "fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e",
+    "measurement_revision": "510889bbc9a8060e914a8ec0ac3f22fd4e2ce208",
+    "torch": "2.14.0+cu126",
+    "python": [
+      3,
+      14,
+      7
+    ],
+    "gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "modules": {
+      "reloc_torch": "/home/jueonpark/sym-issue269-20261108/public-verification/sym-issue269-2026-11-09-v1/runtime/python/reloc_torch/__init__.py",
+      "pyreloc": "/home/jueonpark/sym-issue269-20261108/public-verification/sym-issue269-2026-11-09-v1/runtime/python/pyreloc/__init__.py"
+    },
+    "native_libraries": [
+      "/home/jueonpark/sym-issue269-20261108/public-verification/sym-issue269-2026-11-09-v1/runtime/libreloc/libreloc_runtime.so"
+    ],
+    "compiler": "/home/jueonpark/sym-issue269-20261108/public-verification/compiler/sym-issue265-2026-11-07-v1/runtime/reviewed/sym/tools/sym-reloc-export",
+    "pytest_exit_code": 0
+  },
+  "compiler_dependency_sha256": "6b115c6a6aa7aff1b03191bf9e383a5ceb9849ffe3e7bac5e5a2ed130704e0e9",
+  "scope": "Published-byte integrity, saved-data reproduction and relocated functional checks; not a new timing campaign",
+  "logs": {
+    "download.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/download.log",
+      "sha256": "f396e2d78d54f7c71c83631d5b3f3b78d4916ba63ce63f90e5d648cd62d55358"
+    },
+    "compiler-download.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/compiler-download.log",
+      "sha256": "8209b59396d401ce266897af6ff9fef9d07518eeeb5676f704fc7f8ebdc84f1c"
+    },
+    "inventory.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/inventory.log",
+      "sha256": "8fd856b32b0b5544295b5c651ac0baff82183d5916cfa53edcaa543ae94845b7"
+    },
+    "analysis.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/analysis.log",
+      "sha256": "d3ff55b59a18b75e3f5893132d9742f07bff5ce3f138f08a8293074018071db0"
+    },
+    "profiles.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/profiles.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tables.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/tables.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "results.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/results.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "runtime.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/runtime.log",
+      "sha256": "dbaaa2f8bd629e672b2e9a3a527b6b2bf264f553701abe6a78a3367fad963811"
+    },
+    "runtime-verification.json": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/runtime-verification.json",
+      "sha256": "6c5ac7b3b0ec56e30466fc7ee934d8594de3f3445fa82a23a81cc35ce634261b"
+    },
+    "verify_public.py": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/verify_public.py",
+      "sha256": "0351bc1652ff5d1efdf27fe643ed5b84a4653cd8c6e0fc657edead379b0c661f"
+    },
+    "runtime-launcher-failure.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/runtime-launcher-failure.log",
+      "sha256": "0387de4719411b334da4d0929b3b43305813cbecaf1bf2a1aae513d128136620"
+    },
+    "public-verification-first.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/public-verification-first.log",
+      "sha256": "cfe563666658248e330c84673caa1e90d4c4f5e159998addb0d84a7c756b8904"
+    },
+    "public-verification.log": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/public-verification.log",
+      "sha256": "1abd659127b405213918c545ada3cd32ddaf74ca97fb7a4b0698c473752447d3"
+    }
+  },
+  "launcher_correction": "The first external verification launcher dereferenced the virtual-environment Python symlink, selecting a base interpreter without Torch. Preserving the supplied virtual-environment executable path fixed the launcher. The failed log is retained; immutable package and measured sources were unchanged. Inventory and all reproduction checks were repeated before the successful relocated run."
+}

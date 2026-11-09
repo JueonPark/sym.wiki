@@ -1,0 +1,8 @@
+inventory.log: passed
+analysis.log: passed
+profiles.log: passed
+tables.log: passed
+results.log: passed
+Seven analysis/profile/report files reproduce byte-for-byte
+runtime.log: passed
+Public verification complete

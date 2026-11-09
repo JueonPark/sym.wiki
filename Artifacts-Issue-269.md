@@ -100,8 +100,16 @@ belong to the extracted package. It is separate from a new performance campaign.
 
 ## Publication verification
 
-Anonymous download, saved-data reproduction and relocated CUDA correctness are
-being checked against these published bytes. The completed receipt will be linked
-before PR #282 is marked ready. Local source validation passed 1,571 Python tests
-(16 skips), with an additional CPU-only fixture portability check and GPU rule
-suite. Issues #269 and #251 close only when PR #282 merges.
+Anonymous download and the complete 46,036-file inventory passed. Four analysis
+JSON files, the profile summary and both reports reproduced byte-for-byte using
+CPython 3.10.12. The relocated CUDA runtime passed 39 correctness tests with one
+expected skip, and its loaded Python/native paths belong to the extracted package.
+The external launcher's initial interpreter-path error and corrected rerun are
+both retained in the receipt logs; no packaged or measured source changed.
+
+[Machine-readable receipt and verification logs](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification.json)
+
+Local source validation passed 1,571 Python tests (16 skips), 30 analyzer tests,
+and a separate two-GPU device guard. The independent source/evidence review found
+no remaining material findings; final public-artifact assessment is underway.
+Issues #269 and #251 close only when PR #282 merges.
