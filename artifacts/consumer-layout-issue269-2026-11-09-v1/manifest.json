@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "artifact_id": "consumer-layout-issue269-2026-11-09-v1",
+  "name": "sym-issue269-2026-11-09-v1.tar.gz",
+  "bytes": 217212575,
+  "sha256": "65a412945300825929c82022620ebbee88cd2449a7882439b95761d655ac52f9",
+  "parts": [
+    {
+      "name": "sym-issue269-2026-11-09-v1.tar.gz.part-001",
+      "bytes": 33554432,
+      "sha256": "30064302429c136b46c6caeab70e2730a383e42e88d42a9d1c24c522f258fb37"
+    },
+    {
+      "name": "sym-issue269-2026-11-09-v1.tar.gz.part-002",
+      "bytes": 33554432,
+      "sha256": "10f71810487d4890d36a7c9919ff4ab91266fb5b2b9d012d4ce3429f03cb66eb"
+    },
+    {
+      "name": "sym-issue269-2026-11-09-v1.tar.gz.part-003",
+      "bytes": 33554432,
+      "sha256": "c78827f63fa5af72d5b5a7adbf6520865e197b63d739b7b45d15359b9cd4a2fd"
+    },
+    {
+      "name": "sym-issue269-2026-11-09-v1.tar.gz.part-004",
+      "bytes": 33554432,
+      "sha256": "636bb38da097f8ae6f62e7832914ece9498a1b56b2aab8b0ce46c5b8fb8ff9c5"
+    },
+    {
+      "name": "sym-issue269-2026-11-09-v1.tar.gz.part-005",
+      "bytes": 33554432,
+      "sha256": "d2d29e82d805005693257babc75ec72085a54a437aba8b51a3bd716cd38cdbd0"
+    },
+    {
+      "name": "sym-issue269-2026-11-09-v1.tar.gz.part-006",
+      "bytes": 33554432,
+      "sha256": "c21560980fec459383cb7f787baeb1b30ad008761bba2b57764b0551cf9bc269"
+    },
+    {
+      "name": "sym-issue269-2026-11-09-v1.tar.gz.part-007",
+      "bytes": 15885983,
+      "sha256": "673282f0f71a321ba37aa2f0148a8ac4c3e4485f0d3d05b85316a949250aa442"
+    }
+  ],
+  "extracted_directory": "sym-issue269-2026-11-09-v1",
+  "source_commit": "fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e",
+  "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-269",
+  "title": "Issue 269: consumer-aware KV layout elimination",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/manifest.json"
+}

@@ -16,6 +16,8 @@
 
 [Issue 268: bounded GPU-region replay](Artifacts-Issue-268)
 
+[Issue 269: consumer-aware KV layout elimination](Artifacts-Issue-269)
+
 [Artifact management](Artifact-Management)
 
 [Migration verification](Artifacts-Migration-2026-11-07)
