@@ -21,7 +21,7 @@ Sym-specific benefit.
 | Qualification contamination exclusions | 0 |
 | Separate diagnostic jobs / retained contaminated diagnostic attempts | 17 / 12 |
 
-[Full results](https://github.com/JueonPark/sym/blob/fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e/bench/issue269/RESULTS.md) · [Complete tables](https://github.com/JueonPark/sym/blob/fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e/bench/issue269/TABLES.md) · [Protocol](https://github.com/JueonPark/sym/blob/fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e/bench/issue269/PROTOCOL.md) · [Review disposition](https://github.com/JueonPark/sym/blob/fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e/bench/issue269/REVIEW.md)
+[Full results](https://github.com/JueonPark/sym/blob/fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e/bench/issue269/RESULTS.md) · [Complete tables](https://github.com/JueonPark/sym/blob/fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e/bench/issue269/TABLES.md) · [Protocol](https://github.com/JueonPark/sym/blob/fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e/bench/issue269/PROTOCOL.md) · [Review disposition](https://github.com/JueonPark/sym/blob/00ea42e50238c9a7e9d06776bde0abccfd2b7433/bench/issue269/REVIEW.md)
 
 The full report compares the lowered candidate with both transparent copies and
 the stronger existing native batched inverse conversion, then with the fastest
@@ -38,7 +38,7 @@ available. Three rounds on one machine do not qualify other hardware or runtimes
 - Archive bytes: `217212575`; parts: `7` (at most 32 MiB each)
 - SHA-256: `65a412945300825929c82022620ebbee88cd2449a7882439b95761d655ac52f9`
 - Frozen measurement/runtime/diagnostic revision: `510889bbc9a8060e914a8ec0ac3f22fd4e2ce208`
-- Final source/report revision: `fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e`
+- Packaged source/report revision: `fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e`
 - [Manifest](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/manifest.json) · [Archive and part checksums](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/SHA256SUMS)
 
 The archive contains 46,036 inventoried files: final source,
@@ -110,6 +110,13 @@ both retained in the receipt logs; no packaged or measured source changed.
 [Machine-readable receipt and verification logs](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification.json)
 
 Local source validation passed 1,571 Python tests (16 skips), 30 analyzer tests,
-and a separate two-GPU device guard. The independent source/evidence review found
-no remaining material findings; final public-artifact assessment is underway.
+and a separate two-GPU device guard. The same independent reviewer completed
+the source, evidence and public-artifact assessments with no remaining material
+findings. The reviewer independently checked all 13 public receipt evidence files,
+the archive checksum/size, the inventory and all seven reproduced outputs.
 Issues #269 and #251 close only when PR #282 merges.
+
+PR #282 is ready for review, with all seven CI checks passing on `00ea42e`.
+That final commit records publication/review status only; the measured runtime and
+archived reports are unchanged. The receipt includes the delivery checks and final
+implementation ledger. No issue was manually closed and no PR was merged.

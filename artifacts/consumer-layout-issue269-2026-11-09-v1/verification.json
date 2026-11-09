@@ -98,7 +98,81 @@
     "public-verification.log": {
       "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/public-verification.log",
       "sha256": "1abd659127b405213918c545ada3cd32ddaf74ca97fb7a4b0698c473752447d3"
+    },
+    "delivery-verification.json": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/delivery-verification.json",
+      "sha256": "2be238436cde1ebd4ecde56ead73b01c05fbb14b6ca746c7da0853656242d448"
+    },
+    "implementation-ledger-final.md": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/implementation-ledger-final.md",
+      "sha256": "c047646b348e45efcfcb83ab17365cb9ec685312a7daf3be49b7c32f4bad2357"
+    },
+    "review-final.md": {
+      "url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification/review-final.md",
+      "sha256": "250b3209b021b34ddf4ad2348b71c9d51b1ae0b002faabe843719c4d41746b4d"
     }
   },
-  "launcher_correction": "The first external verification launcher dereferenced the virtual-environment Python symlink, selecting a base interpreter without Torch. Preserving the supplied virtual-environment executable path fixed the launcher. The failed log is retained; immutable package and measured sources were unchanged. Inventory and all reproduction checks were repeated before the successful relocated run."
+  "launcher_correction": "The first external verification launcher dereferenced the virtual-environment Python symlink, selecting a base interpreter without Torch. Preserving the supplied virtual-environment executable path fixed the launcher. The failed log is retained; immutable package and measured sources were unchanged. Inventory and all reproduction checks were repeated before the successful relocated run.",
+  "delivery": {
+    "source_revision": "00ea42e50238c9a7e9d06776bde0abccfd2b7433",
+    "packaged_source_revision": "fc2c1bf5099f9cfe0fe8e5a2d923b331a494a45e",
+    "checks": [
+      {
+        "name": "clang-tidy",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42561809616/job/128980507792"
+      },
+      {
+        "name": "Run Tests",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42561809616/job/128980507697"
+      },
+      {
+        "name": "build",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42561809616/job/128979655440"
+      },
+      {
+        "name": "cost-model single implementation",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42561809637/job/128979655358"
+      },
+      {
+        "name": "Torch inventory CPU cp314",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42561809616/job/128979655329"
+      },
+      {
+        "name": "clang-format",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42561809637/job/128979655063"
+      },
+      {
+        "name": "cpu-wheel",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/JueonPark/sym/actions/runs/42561809651/job/128979655014"
+      }
+    ],
+    "pr_url": "https://github.com/JueonPark/sym/pull/282",
+    "ready": true,
+    "linked_issues_open_until_merge": [
+      251,
+      269
+    ],
+    "public_receipt": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/consumer-layout-issue269-2026-11-09-v1/verification.json",
+    "original_checkout_clean": true,
+    "feature_worktree_clean": true,
+    "no_source_artifact_blobs": true,
+    "post_package_changes": [
+      "bench/issue269/REVIEW.md",
+      "docs/superpowers/plans/2026-11-08-consumer-layout.md"
+    ]
+  }
 }
