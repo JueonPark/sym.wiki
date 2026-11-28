@@ -1,0 +1,25 @@
+{
+  "artifact_id": "evaluation-issue274-2026-11-28-v1",
+  "wiki_publication_commit": "6efcfae40def428f08dceaabecacdf305614f1d1",
+  "source_commit": "513b779e791c955a063fc983c736718339d8cb56",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/evaluation-issue274-2026-11-28-v1/manifest.json",
+  "download": "anonymous HTTPS with scripts/fetch_artifact.py",
+  "archive_sha256": "f0bd9b5a13520c81907b625955a4bcf456fd7fee27471f242925310bca3361ff",
+  "archive_bytes": 3145580,
+  "files_verified": 195,
+  "application_receipts_sha256": "10d9fb8fd82f2189445e5f75409a15755f6d3935569a3add8f0bc0cba8881014",
+  "accepted_processes": 18,
+  "completed_output_checks": 2016,
+  "accepted_summary_reproduced": true,
+  "historical_repository_files_verified": 117,
+  "runtime_files_checked": 51,
+  "shared_runtime_files_from_issue265": [
+    "sym/tools/sym-opt",
+    "sym/tools/sym-reloc-export"
+  ],
+  "cpu_replay_sha256": {
+    "baseline_markdown": "6c47c71d95fbca39d2ec35a4f79e26c9eb4dc066679e4f03437d47e654c3ddc8",
+    "baseline_json": "2090587c3dbec9ec96439012b6f897c1cca8d8d48e757ad16caaa4a39b0750ee",
+    "capture_svg": "bd809335c8815493f24ad09ad598cc109bc49d43616fa734799ac0282f7f96d6"
+  }
+}
