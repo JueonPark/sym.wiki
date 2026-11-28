@@ -18,6 +18,8 @@
 
 [Issue 269: consumer-aware KV layout elimination](Artifacts-Issue-269)
 
+[Issue 274: matched application evaluation](Artifacts-Issue-274)
+
 [Artifact management](Artifact-Management)
 
 [Migration verification](Artifacts-Migration-2026-11-07)

@@ -19,6 +19,7 @@ downloads every archive piece. New packages explicitly pin any shared dependenci
 | [Issue 267: automatic ordered-chain specialization](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-267) | `chains-issue267-2026-11-08-v1` | 42.8 MB | 2 |
 | [Issue 268: bounded GPU-region replay](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-268) | `replay-issue268-2026-11-08-v1` | 178.8 MB | 6 |
 | [Issue 269: consumer-aware KV layout elimination](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-269) | `consumer-layout-issue269-2026-11-09-v1` | 217.2 MB | 7 |
+| [Issue 274: matched application evaluation](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-274) | `evaluation-issue274-2026-11-28-v1` | 3.1 MB | 1 |
 
 Each package page provides a standard-library download command, per-piece and full
 archive SHA-256 checks, original-file verification and reproduction instructions.

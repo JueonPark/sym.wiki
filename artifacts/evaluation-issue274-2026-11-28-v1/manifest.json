@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "artifact_id": "evaluation-issue274-2026-11-28-v1",
+  "name": "sym-issue274-2026-11-28-v1.tar.gz",
+  "bytes": 3145580,
+  "sha256": "f0bd9b5a13520c81907b625955a4bcf456fd7fee27471f242925310bca3361ff",
+  "parts": [
+    {
+      "name": "sym-issue274-2026-11-28-v1.tar.gz.part-001",
+      "bytes": 3145580,
+      "sha256": "f0bd9b5a13520c81907b625955a4bcf456fd7fee27471f242925310bca3361ff"
+    }
+  ],
+  "extracted_directory": "sym-issue274-2026-11-28-v1",
+  "source_commit": "513b779e791c955a063fc983c736718339d8cb56",
+  "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-274",
+  "title": "Issue 274: matched application evaluation and historical replay",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/evaluation-issue274-2026-11-28-v1/manifest.json"
+}
