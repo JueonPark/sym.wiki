@@ -1,0 +1,112 @@
+--- reloc_torch/fast.py
++++ reloc_torch/fast.py
+@@ -1171,7 +1171,7 @@
+         self._inflight.append(completion)
+         return outputs
+ 
+-    def restore_wire(self, stored):
++    def restore_wire(self, stored, *, _packed_out=None):
+         """Restore fresh dense [S,H,D] wire tensors for a qualified consumer.
+ 
+         The caller explicitly selects this representation. Existing restore()
+@@ -1192,13 +1192,14 @@
+                     max_bytes=self.owner.contexts * self.owner.max_scratch_bytes,
+                     max_inflight=self.owner.max_inflight)
+                 self.owner._wire_restores.add(self._wire_restore)
+-            return self._wire_restore.restore(stored)
+-
+-    def restore_packed_wire(self, stored):
++            return self._wire_restore.restore(stored, _packed_out=_packed_out)
++
++    def restore_packed_wire(self, stored, *, out=None):
+         """Restore one pinned [N,S,H,D] block on the current CUDA stream.
+ 
+-        The returned block has fresh storage. Consumers that accept strides
+-        can use transpose(1, 2) to view all N members in [H,S,D] order.
++        Lab option: out is an exclusively owned stable CUDA slot with the
++        same packed shape. The caller must order reuse after all readers and
++        retain the slot while it is in use. Without out, storage is fresh.
+         Keep the source unchanged until the copy completes or drain() returns.
+         """
+         import torch
+@@ -1215,7 +1216,16 @@
+         # the full span, including a possible nonzero storage offset. Reuse
+         # the wire path's bounds, admission and stream-lifetime checks.
+         flat = stored.view(-1, self.heads, self.head_dim)
+-        block, = self.restore_wire([flat])
++        slot = None
++        if out is not None:
++            if (type(out) is not torch.Tensor or out.device != self.owner.device
++                    or out.dtype != self.dtype or out.layout != torch.strided or out.is_nested
++                    or out.requires_grad or out.is_conj() or out.is_neg()
++                    or out.shape != stored.shape or not out.is_contiguous()
++                    or out.storage_offset() != 0 or out.untyped_storage().nbytes() != out.nbytes):
++                raise ValueError("expected a matching, dense, whole CUDA slot")
++            slot = out.view(1, *flat.shape)
++        block, = self.restore_wire([flat], _packed_out=slot)
+         return block.view(stored.shape)
+ 
+     def drain(self):
+--- reloc_torch/consumer_layout.py
++++ reloc_torch/consumer_layout.py
+@@ -232,7 +232,7 @@
+         self._pending, self._failed = deque(), []
+         self._closed = self._poisoned = False
+         self._counts = dict(copy_calls=0, payload_bytes=0, packed_groups=0,
+-                            separate_groups=0, allocation_requests=0, peak_request_bytes=0)
++                            separate_groups=0, allocation_requests=0, slot_reuses=0, peak_request_bytes=0)
+ 
+     def _process(self):
+         import os
+@@ -249,7 +249,7 @@
+                 self._failed[0][0].synchronize()
+                 self._failed.pop(0)
+ 
+-    def restore(self, stored):
++    def restore(self, stored, *, _packed_out=None):
+         import torch
+         from .memory import MemoryBudgetError
+         self._process()
+@@ -290,11 +290,20 @@
+                 and t.untyped_storage().data_ptr() == first.untyped_storage().data_ptr()
+                 and t.storage_offset() == first.storage_offset() + i * count
+                 for i, t in enumerate(values))
++            if _packed_out is not None:
++                if (not packed or len(values) != 1 or type(_packed_out) is not torch.Tensor
++                        or _packed_out.device != self.device or _packed_out.dtype != first.dtype
++                        or _packed_out.layout != torch.strided or _packed_out.is_nested
++                        or _packed_out.requires_grad or _packed_out.is_conj() or _packed_out.is_neg()
++                        or _packed_out.shape != (1, *first.shape) or not _packed_out.is_contiguous()
++                        or _packed_out.storage_offset() or _packed_out.untyped_storage().nbytes() != total):
++                    raise ValueError("invalid packed output slot")
+             if packed:
+                 # All members were bounds-checked before constructing this view.
+                 host = torch.as_strided(first, (len(values), *first.shape),
+                     (count, *first.stride()), storage_offset=first.storage_offset())
+-                block = torch.empty(host.shape, device=self.device, dtype=first.dtype)
++                block = (_packed_out if _packed_out is not None else
++                         torch.empty(host.shape, device=self.device, dtype=first.dtype))
+                 outputs = list(block.unbind(0))
+                 copies = [(block, host)]
+             else:
+@@ -304,6 +313,8 @@
+             event = torch.cuda.Event()
+             try:
+                 for target, source in copies:
++                    if _packed_out is not None:
++                        target.record_stream(stream)
+                     target.copy_(source, non_blocking=True)
+                     self._counts['copy_calls'] += 1
+                     self._counts['payload_bytes'] += source.numel() * source.element_size()
+@@ -318,7 +329,10 @@
+                 raise
+             self._pending.append((event, values, total))
+             self._counts['packed_groups' if packed else 'separate_groups'] += 1
+-            self._counts['allocation_requests'] += len(copies)
++            if _packed_out is None:
++                self._counts['allocation_requests'] += len(copies)
++            else:
++                self._counts['slot_reuses'] += 1
+             self._counts['peak_request_bytes'] = max(total, self._counts['peak_request_bytes'])
+             return outputs
+ 

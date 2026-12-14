@@ -20,6 +20,8 @@
 
 [Issue 274: matched application evaluation](Artifacts-Issue-274)
 
+[Issue 302 — Qwen3-4B KV offload](Artifacts-Issue-302)
+
 [Artifact management](Artifact-Management)
 
 [Migration verification](Artifacts-Migration-2026-11-07)
