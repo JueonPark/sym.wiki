@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "artifact_id": "qwen-serving-issue302-2026-12-14-v2",
+  "name": "sym-issue302-2026-12-14-v2.tar.gz",
+  "bytes": 58334576,
+  "sha256": "6ba08478bc4b7d4e720e280074d89e4f3848d67148ec3564cb71053cc0090c6f",
+  "parts": [
+    {
+      "name": "sym-issue302-2026-12-14-v2.tar.gz.part-001",
+      "bytes": 33554432,
+      "sha256": "1e13c434ecefab941984ebd0346fd9423d95cab4d146f418e911fe0eda26269b"
+    },
+    {
+      "name": "sym-issue302-2026-12-14-v2.tar.gz.part-002",
+      "bytes": 24780144,
+      "sha256": "f416eafdb20b8c0d3e198744abc5883bd19124925d51f996feef5d89341df32e"
+    }
+  ],
+  "extracted_directory": "qwen-serving",
+  "source_commit": "8811b1583ad9ac1dbbeb374a819bf32f129673c3",
+  "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302",
+  "title": "Issue 302 — Qwen3-4B repeated KV restore, offload and multi-request serving, English edition",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/manifest.json"
+}
