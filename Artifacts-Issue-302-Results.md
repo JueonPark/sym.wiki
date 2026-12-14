@@ -1,395 +1,397 @@
-# Qwen3-4B에서 KV를 반복 복원할 때의 프리필과 디코드
+# Qwen3-4B prefill and decode with repeated KV restores
 
-[자료 다운로드](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302) · [전체 측정표](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Tables) · [GPU·CPU 진단](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis) · [측정 방법](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) · [구현](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations) · [재현](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction)
+[Downloads](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302) · [Optimization priorities](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Strategy) · [All measurements](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Tables) · [GPU and CPU profiles](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis) · [Methods](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) · [Implementation](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations) · [Replay](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction)
 
-아래 파일 경로는 압축을 푼 `qwen-serving/` 기준이다. [조건별 비교 도구](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/explore.zip)를 내려받아 압축을 풀고 `explore.html`을 브라우저에서 열 수 있다.
+File paths refer to `qwen-serving/` inside the [English archive](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302). For an offline comparison, unzip the [explorer](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/explore.zip) and open `explore.html` locally.
 
-**64K 요청에서 KV의 절반을 GPU에 남기자 디코드가 362.88→184.00ms/토큰으로 줄었다.** 첫 토큰은 두 경우 모두 약 370ms였다. 이 문서에서 실제 종료까지 62토큰이 나왔고, 누적 CPU→GPU 전송은 559.9→284.4GiB로 줄었다. 요청당 한 번만 복원하면 이 차이를 관찰하기 어렵다.
+**Keeping half the KV layers on the GPU reduced 64K decode from 362.88 to 184.00 ms/token.** The first token took about 370 ms either way. The document produced 62 tokens through EOS, and cumulative CPU-to-GPU reads fell from 559.9 to 284.4 GiB. A benchmark that restores once per request misses this effect.
 
-**동일한 전송 정책의 순수 PyTorch보다 Sym이 일관되게 빠르다는 증거는 없었다.** 16K 네 요청의 상주 공간을 재배분한 18라운드에서 두 구현은 각각 9회 우세했다. Sym #307이 실제 GPU 복사에 사용하는 연산도 PyTorch의 비동기 복사다. 이 장비에서 가장 큰 이득은 반복 전송량을 줄이는 데서 나왔다.
+**Sym had no consistent lead over pure PyTorch under the same transfer policy.** With four 16K requests and redistribution of spare memory, each implementation won nine of 18 paired rounds. Sym #307 also uses asynchronous PyTorch copies for this payload. The largest gains on this machine came from transferring fewer bytes repeatedly.
 
-| 상황 | 우선 적용할 방법 | 이 장비에서 관측한 변화 |
-|---|---|---|
-| CPU에 저장한 긴 접두사 적중 | 현재 레이어를 계산하는 동안 다음 레이어 읽기 | 16K 단독 요청의 Sym 첫 토큰 193.24→96.21ms |
-| 독립된 요청을 매 토큰마다 전환 | 변경분만 저장하고 GPU에 일부 레이어를 분산해 유지 | 16K 네 요청, 실제 종료까지 매번 전부 읽을 때 10.25→22개 레이어를 남기면 17.37토큰/초 |
-| 요청마다 다른 시점에 종료 | 종료한 요청의 공간을 다음 요청에 배정 | 32K 두 요청의 고정 상주 10.14→재배분 12.11토큰/초 |
-| 짧은 입력 미스와 긴 입력 적중이 섞임 | 신규 요청을 우선하되 기존 요청이 기다린 시간도 확인 | 첫 토큰 p95 685→720ms, 요청별 최장 대기 p95 1,570→942ms |
-| 같은 GPU 주소를 여러 번 쓰는 디코드 | 호출자가 제공한 주소에 바로 복원하는 실험용 패치 | 16K 네 요청의 4토큰 전환 재검증 29.99→32.82토큰/초 |
-| 같은 길이의 긴 출력이 반복되는 서비스 | 한 주소에 그래프 72개를 준비하고 두 번째 주소에서 다음 요청 선읽기 | 16K 네 요청, 4토큰 전환에서 그래프 적용 전후 20.53→35.60토큰/초 |
+| Scenario | First change to try | Observed result on this GPU |
+| --- | --- | --- |
+| Long CPU prefix hit | Load the next layer while computing the current one | Sym first token at 16K fell from 193.24 to 96.21 ms |
+| Switch independent requests after each token | Write only changes and distribute resident layers | 16K × 4 through EOS, 10.25 → 17.37 tokens/s with 22 layers retained per request |
+| Requests finish at different times | Reassign freed space to another request | 32K × 2, 10.14 → 12.11 tokens/s relative to fixed residency |
+| Short misses mixed with long hits | Check existing waits when prioritizing first tokens | First-token p95 rose from 685 to 720 ms and longest gap p95 fell from 1,570 to 942 ms |
+| Decode into repeated GPU addresses | Restore straight into a caller-owned buffer | 16K × 4 repeat with four-token turns, 29.99 → 32.82 tokens/s |
+| Repeated input lengths with long outputs | Capture 72 positions on one address and prefetch into another | 16K × 4 with four-token turns, 20.53 → 35.60 tokens/s |
 
-표의 전후 수치는 모두 Sym 안에서 정책을 바꾼 결과다. 각 행은 서로 다른 실험이다. 29.99→32.82토큰/초를 얻은 실험은 요청당 17토큰으로 고정했고 나머지 서빙 행은 실제 종료를 따랐다. 마지막 두 행은 로컬 패치를 사용했고 그래프 준비 시간은 제외했다.
+These are changes within Sym. Each row is a separate experiment. The 29.99 → 32.82 tokens/s comparison uses a fixed budget of 17 tokens per request. The other serving rows run to EOS. The last two rows use the local prototype and exclude graph setup.
 
-[조건별 비교 ZIP](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/explore.zip) · [전체 측정표](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Tables) · [같은 실행에서 변경 전후 비교](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/effects.csv) · [추가 교차 측정](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/cohort-pairs.csv) · [그래프 준비 비용](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/graph-costs.csv) · [Nsight와 CPU 분석](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis) · [측정 설계](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) · [구현과 검증](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations) · [재현 방법](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction)
+[Where Sym can help](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Strategy) · [Offline explorer ZIP](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/explore.zip) · [Complete tables](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Tables) · [Within-run comparisons](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/effects.csv) · [Repeat pairs](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/cohort-pairs.csv) · [Graph costs](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/graph-costs.csv) · [GPU and CPU diagnosis](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis) · [Methods](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) · [Implementations](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations) · [Replay](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction)
 
-## 무엇을 비교했나
+## What we compared
 
-[#297](https://github.com/JueonPark/sym/pull/297)은 같은 문서의 KV를 요청당 한 번 복원한다. 이번에는 한 번 복원하는 대조군을 두고, 요청이 차례를 넘길 때 KV를 CPU에 저장하고 다음 차례에 복원하도록 바꿨다. 17토큰 출력에서 한 토큰마다 전환하면 첫 토큰을 포함해 요청당 17차례 복원한다. 64K에서는 한 요청의 접두사만으로 9GiB여서 모델과 함께 GPU에 모두 올릴 수 없다.
+The [#297 runner](https://github.com/JueonPark/sym/pull/297) restores the same document's KV once per request. We retained a one-restore control and added offload at the end of a turn with restore on the next visit. Switching after every token for 17 outputs gives 17 restore turns per request, including the first token. At 64K a prefix alone uses 9 GiB and cannot fit with the model on this GPU.
 
-- RTX 4070 Ti SUPER 16GiB 한 대에서 Qwen3-4B-Instruct-2507, BF16, SDPA, PyTorch 2.14.0+cu126과 Transformers 4.57.6을 사용했다. KV는 토큰당 144KiB다. 문맥을 자르거나 KV를 양자화하지 않았다.
-- Sym은 [#307](https://github.com/JueonPark/sym/pull/307)의 `restore_packed_wire`를 사용한다. 고정 CPU 블록을 검증하고 PyTorch의 비동기 복사를 제출한다. 순수 PyTorch에는 같은 배치, 레이아웃, 전송량과 스케줄을 적용했다. 기본 비교에서 CPU로 저장하는 코드는 양쪽이 같다. 양방향 네이티브 전송은 별도 실험 (`runs/native8.jsonl`)에서 다뤘다.
-- “전체 저장”은 #307의 복원을 반복하고 차례마다 전체 KV를 CPU로 내리는 실험용 기준이다. 여기의 반복 복원, 레이어 상주, 스케줄러와 CUDA Graph 구현은 로컬 실험 코드다.
-- 같은 입력으로 매번 실제 greedy 출력을 생성했다. 각 경로의 검증 실행은 출력 ID와 36개 레이어의 새 K/V 전체를 참조에 대조했고, 시간 측정에서도 출력 ID를 매번 확인했다. 64K 참조는 한 레이어씩 올리는 순수 PyTorch다.
-- 주 성능 표본은 프로파일러를 끈 서빙 2,884회와 출력 토큰 298,040개다. 이 수는 같은 요청을 여러 정책과 라운드에서 실행한 합계다. 프리필·저장·복원 측정 2,120건, Nsight Systems 추적 11건, 호스트에 추가 계측을 넣은 서빙 36회는 따로 기록했다. [실행 중 예외와 재측정](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction)도 남겼다.
-- 첫 토큰 시간(TTFT)은 도착부터 첫 ID를 CPU에서 읽기까지다. 토큰 간격(ITL)은 같은 요청의 연속 출력 간격이고 대기 시간을 포함한다. 디코드 ms/토큰은 첫 순회 이후의 경과 시간을 전체 디코드 토큰 수로 나눈 값이다. 처리량에는 첫 토큰과 마지막 전송 완료가 들어간다. 별도 표시가 없으면 시간과 처리량은 중앙값이다.
+- We ran Qwen3-4B-Instruct-2507 in BF16 using SDPA, PyTorch 2.14.0+cu126 and Transformers 4.57.6 on one RTX 4070 Ti SUPER with 16 GiB. KV occupies 144 KiB/token. We used the full context with unquantized KV.
+- Sym uses [#307](https://github.com/JueonPark/sym/pull/307) `restore_packed_wire` to validate a pinned CPU block and issue an asynchronous PyTorch copy. Pure PyTorch used matching batch, layout, bytes and schedule. Both implementations share writeback code in the standard comparison. A separate run (`runs/native8.jsonl`) tests both directions with native transfers.
+- Full writeback is an experimental baseline that repeats the #307 restore and returns all KV to the CPU at each switch. The scheduler, repeated restores, layer placement and CUDA Graph implementations are local study code.
+- Each trial generated real greedy outputs. Validation checked output IDs and all new K/V across 36 layers against the reference. Every timed trial also checked output IDs. The 64K reference uses layerwise pure PyTorch.
+- The main sample consists of 2,884 uninstrumented serving trials and 298,040 output tokens. These totals count repeated executions of the same inputs under several policies and rounds. We kept 2,120 prefill, export and restore records, 11 Nsight Systems profiles and 36 host-instrumented trials separate. [Replay notes](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction) preserve exceptions and replacement runs.
+- Time to first token (TTFT) starts at arrival and ends when the CPU reads the first ID. Inter-token latency (ITL) includes waits between consecutive outputs for the same request. Decode ms/token divides decode-phase elapsed time by the decode token count. Throughput includes the first token and final transfer completion. Unless specified, times and rates are medians.
 
-## 1. 프리필
+## 1. Prefill
 
-### CPU에 접두사가 있을 때
+### When the CPU already holds the prefix
 
-큐에 다른 요청이 없는 상태에서 접두사 복원, 추가 32토큰 처리, 첫 출력 ID 읽기를 함께 쟀다. 각 행의 두 선읽기 구현은 같은 수의 레이어를 묶어 읽는다. 단위는 ms다.
+With no queue, the timer covers prefix restore, the 32-token suffix and the first output ID read. The two prefetch paths in each row transfer the same number of layers per group. Times are in ms.
 
-| 접두사 | 비교 기준 | 기준 TTFT | 한 번에 읽는 레이어 | Sym | 같은 정책의 PyTorch |
-|---|---|---:|---:|---:|---:|
-| 4K | Sym 전체 복원 | 67.19 | 3 | 42.07 | 42.09 |
-| 8K | Sym 전체 복원 | 109.01 | 3 | 58.42 | 58.85 |
-| 16K | Sym 전체 복원 | 193.24 | 1 | 96.21 | 96.36 |
-| 32K | PyTorch 레이어 순차 복원 | 344.79 | 1 | 191.03 | 190.70 |
-| 64K | PyTorch 레이어 순차 복원 | 679.92 | 1 | 380.16 | 379.74 |
+| Prefix | Baseline | Baseline TTFT | Layers per read | Sym | Matched PyTorch |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 4K | Sym full restore | 67.19 | 3 | 42.07 | 42.09 |
+| 8K | Sym full restore | 109.01 | 3 | 58.42 | 58.85 |
+| 16K | Sym full restore | 193.24 | 1 | 96.21 | 96.36 |
+| 32K | Serial PyTorch | 344.79 | 1 | 191.03 | 190.70 |
+| 64K | Serial PyTorch | 679.92 | 1 | 380.16 | 379.74 |
 
-4K부터 16K까지는 문서 4개에 각 5회, 32K와 64K는 문서 2개에 각 5회다. 선읽기는 현재 레이어의 연산 중에 다음 묶음을 읽는다. 8K에서 선읽기 단위를 한 레이어로 줄인 PyTorch는 56.84ms였다. 짧은 문맥의 최적 묶음 크기는 경로마다 조금 달랐다.
+The 4K–16K tests covered four documents with five trials each. The 32K and 64K tests used two documents with five trials each. Prefetch reads the next group while the current layer computes. At 8K, PyTorch with one layer per read took 56.84 ms. The best group size varied slightly for shorter contexts.
 
-### 접두사를 처음 계산할 때
+### Building a prefix for the first time
 
-전체 입력을 처음부터 계산한 4K, 8K, 16K 프리필은 각각 554ms, 1,250ms, 2,980ms였다. GPU에 KV를 만들고 첫 토큰을 얻는 경로다. CPU로의 최초 저장은 별도다. 16K를 Sym 네이티브로 내리는 데는 단독 측정에서 103.10ms가 들었다. 9개 레이어씩 네 번 나눠 내리면 103.93ms로 비슷하면서 네이티브 임시 공간은 2,592MiB에서 648MiB로 줄었다. 처음부터 재사용할 가능성이 낮은 문서는 접두사 생성과 저장 비용을 함께 고려해야 한다.
+Full prefill at 4K, 8K and 16K took 554, 1,250 and 2,980 ms respectively, including GPU KV construction and the first token. Initial export is a separate cost. At 16K an isolated native Sym export took 103.10 ms. Four transfers of nine layers each took 103.93 ms and cut native scratch from 2,592 to 648 MiB. Include prefix creation and export costs when reuse is uncertain.
 
-아래는 **순수 PyTorch로 전체 프롬프트를 처음 계산한 시간**이다. 문서 2개에 경로별 3회씩 측정하고, 각 경로를 시작하기 전에 사용하지 않는 GPU 메모리를 반환했다. 앞 두 열은 KV를 보존하지 않아 디코드를 바로 이어갈 수 없다. 뒤 두 열은 36개 레이어의 모든 KV를 CPU로 내리는 시간까지 포함한다. 단위는 초다.
+The next table reports **pure PyTorch full-prompt computation in seconds**. Each path ran three times per document on two documents. Idle GPU blocks were cleared before each path. The first two columns leave no KV for continued decode. The last two include writing KV from all 36 layers to the CPU.
 
-| 문맥 | KV 끔, 입력 마스크 생략 | KV 끔, 모든 위치 유효 | KV 저장, 연산과 같은 스트림 | KV 저장, 별도 스트림 |
-|---|---:|---:|---:|---:|
+| Context | No KV, mask omitted | No KV, all valid | Export on compute stream | Export on separate stream |
+| --- | ---: | ---: | ---: | ---: |
 | 16K (`runs/clean16.jsonl`) | 6.01 | 3.03 | 3.13 | 3.03 |
 | 32K (`runs/clean32.jsonl`) | 19.86 | 7.97 | 8.36 | 8.21 |
-| 64K (`runs/pref64.jsonl`) | 미실행 | 23.63 | 36.61 | 36.90 |
+| 64K (`runs/pref64.jsonl`) | Not run | 23.63 | 36.61 | 36.90 |
 
-이 환경에서 캐시와 입력 마스크를 모두 생략하면 Transformers가 단일 입력에도 4차원 어텐션 마스크를 만든다. 32K에서 1GiB가 넘었다. 단일 문서에 패딩과 구간 분리가 없을 때만 유효한 위치를 명시했다. 인과적 어텐션은 유지된다. 64K는 마스크만 4GiB 이상으로 예상돼 해당 대조군을 실행하지 않았다. 캐시를 사용하는 일반 프리필에는 이 마스크가 생기지 않아 같은 속도 개선을 기대할 수 없다.
+Omitting both cache and input mask led Transformers to construct a 4D attention mask even for one sequence. At 32K it exceeded 1 GiB. We marked all positions valid only for a single unpadded document without segment boundaries. Causal attention remained in effect. At 64K the estimated mask alone would exceed 4 GiB, so we skipped that control. Ordinary prefill with KV storage avoids this mask already.
 
-### 64K 최초 저장의 임시 메모리
+### Temporary memory in the initial 64K export
 
-앞 표의 두 저장 경로는 GPU에 두 레이어 분량의 공간을 미리 잡는다. 메모리 사용을 줄인 별도 실행 (`runs/compact64.jsonl`)에서 현재 레이어의 K와 V만 임시로 묶으면 24.40초, 16MiB씩 잘라 전송하면 24.42초였다. 연산과 같은 스트림에 두 버퍼를 둔 36.61초와 비교해 약 12초를 줄였다. 두 문서 각각의 저장된 전체 KV 해시는 모든 경로에서 일치했다. 이 세 경로에서는 실행 종료 시 CUDA가 보고한 여유 메모리가 여전히 0MiB였다.
+The two export paths above allocate GPU staging for two layers. A separate compact run (`runs/compact64.jsonl`) took 24.40 s packing the current layer's K and V or 24.42 s transferring 16 MiB tiles. That saved about 12 s relative to the two-buffer compute-stream result of 36.61 s. All paths matched the full KV hashes on both documents. CUDA still reported 0 MiB free at the end of these three paths.
 
-64K 재실험 (`runs/memory64.jsonl`)에서는 Qwen의 MLP에서 게이트 곱셈 결과를 기존 임시 텐서에 덮어썼다. 두 문서에서 각 경로를 3회씩 실행했다. 불필요한 GPU 할당 약 1,217MiB가 사라졌다. 모든 경로에서 각 문서의 첫 출력과 CPU에 저장한 전체 KV의 SHA-256이 기존 실험과 일치했다.
+In a 64K repeat (`runs/memory64.jsonl`) we wrote the Qwen MLP gate product into an existing temporary. Each path ran three times per document on two documents. This eliminated an allocation of about 1,217 MiB. All first IDs and complete exported KV SHA-256 values matched prior runs.
 
-| CPU 저장 방식 | 프리필과 저장 완료 전→후 초 | 피크 할당량 전→후 MiB | 종료 시 GPU 여유 최솟값 전→후 MiB |
-|---|---:|---:|---:|
-| 현재 레이어만 묶기 | 24.23→24.17 | 12,698→11,481 | 0→853 |
-| 두 버퍼와 별도 스트림 | 40.95→23.79 | 13,210→11,994 | 0→337 |
+| CPU export | Prefill and export before → after, s | Peak allocation before → after, MiB | Minimum final free GPU memory before → after, MiB |
+| --- | ---: | ---: | ---: |
+| Pack current layer | 24.23→24.17 | 12,698→11,481 | 0→853 |
+| Two buffers, separate stream | 40.95→23.79 | 13,210→11,994 | 0→337 |
 
-별도 스트림의 기존 구현은 앞선 실험에서 36.90초, 재실험에서 40.95초로 변동이 컸다. 메모리 압박을 줄였을 때의 차이를 나타내며 일반적인 MLP 연산 속도 향상으로 해석하기 어렵다. 이 GPU에서 64K의 최초 저장은 **현재 레이어만 묶으면서 MLP 임시 텐서를 재사용**하는 쪽이 가장 빠른 경로보다 약 0.37초 더 들지만 516MiB의 여유를 추가로 남겼다. 이 변경은 추론 전용 PyTorch 모델 코드다.
+The original separate-stream path varied from 36.90 s in the earlier experiment to 40.95 s in the repeat. The large improvement reflects relief from memory pressure on this machine. For an initial 64K export, **packing the current layer and reusing the MLP temporary** cost about 0.37 s more than the fastest path but left 516 MiB more headroom. This is an inference-only change to the PyTorch model.
 
-## 2. 독립 문서의 반복 복원과 디코드
+## 2. Repeated restore and decode on independent documents
 
-### 요청당 한 번만 복원하면 놓치는 비용
+### What a single restore misses
 
-16K 단일 요청 (`runs/single16.jsonl`)으로 요청당 한 번 복원하는 경우와 매 토큰마다 저장·복원을 반복하는 경우를 비교했다. 전체 저장 경로는 마지막 차례를 제외하고 매번 CPU에 KV 전체를 내린다. 3개씩 선읽기하는 경로는 현재 레이어의 연산 도중 다음 묶음의 KV를 올리고, 디코드가 끝나면 새로 만든 부분만 저장한다.
+With one 16K request (`runs/single16.jsonl`) we compared one restore against repeated offload and restore per token. The full-writeback path returns the entire cache to the CPU after every turn except the last. Three-layer prefetch loads the next group during current computation and writes only new rows after decode.
 
-| 17토큰 출력 정책 | 요청당 복원 차례 | Sym 디코드 ms/토큰 | PyTorch 디코드 ms/토큰 | Sym 토큰/초 | PyTorch 토큰/초 |
-|---|---:|---:|---:|---:|---:|
-| 처음 복원한 뒤 계속 상주 | 1 | 48.21 | 40.05 | 17.66 | 20.50 |
-| 매 토큰 전체 저장 | 17 | 323.36 | 324.59 | 3.11 | 3.10 |
-| Transformers 기본 오프로딩 | 17 | — | 186.32 | — | 5.35 |
-| 3개 레이어씩 선읽기 | 17 | 94.05 | 94.28 | 10.61 | 10.58 |
+| Policy for 17 outputs | Restore turns/request | Sym decode ms/token | PyTorch decode ms/token | Sym tokens/s | PyTorch tokens/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Restore once and keep resident | 1 | 48.21 | 40.05 | 17.66 | 20.50 |
+| Full writeback every token | 17 | 323.36 | 324.59 | 3.11 | 3.10 |
+| Transformers offload | 17 | — | 186.32 | — | 5.35 |
+| Prefetch three layers at a time | 17 | 94.05 | 94.28 | 10.61 | 10.58 |
 
-한 번만 복원한 뒤에는 두 구현의 디코드 코드가 같다. 이때 관측한 8.16ms 차이는 Sym 복원에 걸린 시간으로 해석할 수 없다. [GPU 활동과 호스트 대기](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis)를 확인하고, 고정 주소와 CUDA Graph로 따로 비교했다. 단일 요청이 메모리에 들어가면 유지하는 것이 유리하다.
+After a single restore both implementations execute identical decode code. The 8.16 ms difference here cannot be attributed to Sym restore. We examined [GPU activity and host delays](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis) and tested fixed addresses and CUDA Graphs separately. Keeping a single request resident is preferable when it fits.
 
-### 변경분만 저장한 효과와 선읽기 효과
+### Incremental writeback and prefetch
 
-8K 요청 4개 (`runs/service8.jsonl`)를 한 토큰씩 번갈아 처리했다. 같은 입력과 출력 길이에서 한 가지씩 변경했다.
+We rotated among four 8K requests (`runs/service8.jsonl`) after each token. Each row introduces one change while holding inputs and output length fixed.
 
-| 경로 | 요청당 CPU 저장 MiB | Sym 디코드 ms/토큰 | Sym 토큰/초 | PyTorch 토큰/초 |
-|---|---:|---:|---:|---:|
-| 전체 저장 | 18,520.88 | 140.19 | 7.07 | 7.24 |
-| 변경분만 저장 | 6.61 | 84.91 | 11.59 | 11.67 |
-| 고정 용량 버퍼 추가 | 6.61 | 85.65 | 11.57 | 12.18 |
-| 다음 요청 선읽기 추가 | 6.61 | 59.09 | 16.18 | 15.20 |
+| Path | Writeback MiB/request | Sym decode ms/token | Sym tokens/s | PyTorch tokens/s |
+| --- | ---: | ---: | ---: | ---: |
+| Full writeback | 18,520.88 | 140.19 | 7.07 | 7.24 |
+| Write changes only | 6.61 | 84.91 | 11.59 | 11.67 |
+| Add fixed capacity | 6.61 | 85.65 | 11.57 | 12.18 |
+| Add next-request prefetch | 6.61 | 59.09 | 16.18 | 15.20 |
 
-고정 버퍼만 추가한 효과는 작았다. 반면 변경분만 저장하자 반복해서 내리는 바이트가 99.96% 줄었다. 4K 요청 4개 (`runs/repeat4.jsonl`)에서도 전체 저장에서 선읽기까지 적용해 Sym이 11.63에서 23.15토큰/초로 올랐다. 8K 선읽기는 첫 6라운드에서 Sym이 PyTorch보다 빨랐던 횟수가 3회다. 두 요청으로 20회 교차 비교 (`runs/pair8.jsonl`)한 입력 선전송 경로에서도 16.34 대 16.35토큰/초였고 Sym이 10회 빨랐다.
+Fixed capacity alone made little difference. Writing changes alone reduced repeated writeback by 99.96%. At 4K × 4 (`runs/repeat4.jsonl`), moving from full writeback through prefetch raised Sym throughput from 11.63 to 23.15 tokens/s. With 8K prefetch Sym won three of the first six rounds against PyTorch. A 20-round crossover with two requests (`runs/pair8.jsonl`) sent short inputs first. Sym and PyTorch delivered 16.34 and 16.35 tokens/s respectively, with ten Sym wins.
 
-네이티브 양방향 비교 (`runs/native8.jsonl`)는 8K 두 요청에 각 9토큰이다. 네이티브 복원과 저장을 모두 쓴 Sym은 7.06토큰/초, 전체 저장 PyTorch는 7.13토큰/초였다. 복원을 #307로 바꾸고 네이티브 저장을 유지하면 7.53토큰/초였다. 네이티브 전송을 사용해도 모든 KV를 매번 이동하는 비용이 남았다.
+The native two-way comparison (`runs/native8.jsonl`) used two 8K requests and nine outputs each. Native Sym restore and export achieved 7.06 tokens/s versus 7.13 for full-writeback PyTorch. Switching restore to #307 while retaining native export reached 7.53. All paths still moved the full KV at each switch.
 
-### 16K 요청 4개의 복원 정책 비교
+### Four 16K requests
 
-네 요청은 모두 서로 다른 문서를 사용했다. 한 요청씩 모델을 호출했고, 첫 순회 후 매 토큰마다 차례를 바꿨다. 한 행에 6라운드, 요청당 17토큰이다. GPU 여유는 실행 종료 시점에 CUDA가 보고한 값 중 가장 작은 값으로, 실행 도중의 최저치와 다를 수 있다.
+Each request used a different document. The model ran one request at a time and switched after each decode token. Rows cover six rounds with 17 outputs per request. Free GPU memory is the minimum CUDA-reported value at trial end. It can differ from the lowest value during execution.
 
-| Sym 정책 | 처리량 토큰/초 | 디코드 ms/토큰 | TTFT p95 ms | ITL p95 ms | GPU 여유 MiB | 같은 정책의 PyTorch 토큰/초 |
-|---|---:|---:|---:|---:|---:|---:|
-| 전체 복원과 저장 | 3.19 | 314.05 | 1,100 | 1,829 | 0 | 3.18 |
-| 20개 상주, 2개씩 | 15.35 | 63.13 | 398 | 378 | 1,355 | 16.19 |
-| 22개 상주, 1개씩 | 17.77 | 53.65 | 394 | 356 | 788 | 17.78 |
-| 24개 상주, 3개씩 | 19.43 | 48.34 | 407 | 345 | 180 | 18.34 |
+| Sym policy | Throughput tokens/s | Decode ms/token | TTFT p95 ms | ITL p95 ms | Free GPU MiB | Matched PyTorch tokens/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full restore and writeback | 3.19 | 314.05 | 1,100 | 1,829 | 0 | 3.18 |
+| Keep 20, load 2 at a time | 15.35 | 63.13 | 398 | 378 | 1,355 | 16.19 |
+| Keep 22, load 1 at a time | 17.77 | 53.65 | 394 | 356 | 788 | 17.78 |
+| Keep 24, load 3 at a time | 19.43 | 48.34 | 407 | 345 | 180 | 18.34 |
 
-22개를 분산 상주하면 한 요청당 CPU로 쓰는 양은 36,952.88MiB에서 2.57MiB로 줄고, 디코드 때 읽는 양은 토큰당 2,309.55MiB에서 900.79MiB로 줄었다. 동일 라운드 내 비교 (`paired.csv`)에서 전체 저장 대비 처리량은 6회 모두 개선됐다. 속도 배수의 중앙값은 5.59배, 범위는 4.91~5.97배였다. 이 배수는 **Sym 안에서 정책을 바꾼 결과**다.
+Distributing 22 resident layers reduced writeback per request from 36,952.88 to 2.57 MiB and decode reads from 2,309.55 to 900.79 MiB/token. Against full writeback the change improved throughput in all six paired rounds (`paired.csv`). Median paired speedup was 5.59× with a range of 4.91–5.97×. This measures **a policy change within Sym**.
 
-전체 저장 경로는 PyTorch의 GPU 예약량이 17,370MiB까지 커졌다. 이때의 개선폭에는 [메모리 압박 완화](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis)도 들어 있다. 비교하는 두 경로 모두 여유가 있는 실험 (`runs/capacity16.jsonl`)에서, 3개 레이어씩 선읽기하면서 상주량만 0개에서 앞쪽 21개로 늘리면 10.41→15.31토큰/초였다. 같은 정책의 PyTorch는 10.36→15.02토큰/초였다. 앞쪽부터 모두 읽는 방식은 TTFT p95가 402→543ms로 늘었다.
+The full-writeback path reached 17,370 MiB reserved in PyTorch. The gain includes [lower memory pressure](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis). In a test where both paths had spare memory (`runs/capacity16.jsonl`), prefetching groups of three while increasing residency from zero to the first 21 layers raised Sym throughput from 10.41 to 15.31 tokens/s and PyTorch from 10.36 to 15.02. Loading the leading layers together increased TTFT p95 from 402 to 543 ms.
 
-16라운드 재검증 (`runs/pair16hot.jsonl`)에서는 22개 상주 조건만 따로 실행했다. 두 구현을 어느 쪽이 먼저 실행할지 매번 바꾼 결과, Sym은 17.17토큰/초, PyTorch는 17.36토큰/초였고 Sym이 6회 빨랐다. 한 라운드 안의 속도 배수는 중앙값 0.964배, 범위 0.858~1.212배였다.
+A 16-round repeat (`runs/pair16hot.jsonl`) isolated 22-layer residency and alternated which implementation ran first. Sym delivered 17.17 tokens/s versus 17.36 for PyTorch. Sym won six rounds, with a median paired ratio of 0.964× and a range of 0.858–1.212×.
 
-같은 실행의 원자료 (`runs/steady16.jsonl`) · 상주 레이어 위치 효과 (`runs/retain16.jsonl`) · 배치 2 실험 (`runs/batchhot16.jsonl`)
+Same-run records (`runs/steady16.jsonl`) · Where layers reside (`runs/retain16.jsonl`) · Batch size two (`runs/batchhot16.jsonl`)
 
-### 32K와 64K
+### 32K and 64K
 
-각각 전체 접두사가 9GiB인 조건이다. 요청당 9토큰을 생성하고 매번 복원했다. 가장 빠른 설정과 여유 공간이 있는 설정을 구분했다. 기준과 부분 상주 실험 중 일부는 같은 입력을 별도 프로세스에서 측정했다.
+Both cases use 9 GiB of prefix KV in total. Each request produced nine tokens with a restore on every turn. The table includes the fastest configurations and alternatives that retained headroom. Some baseline and partial-residency runs used identical inputs in different processes.
 
-| 문맥과 요청 수 | Sym 정책 | 디코드 ms/토큰 | 처리량 토큰/초 | 같은 정책의 PyTorch 토큰/초 | GPU 여유 MiB |
-|---|---|---:|---:|---:|---:|
-| 32K × 2 | 한 요청 전체를 고정 버퍼로 | 222.19 | 4.30 | 4.29 | 1,272 |
-| 32K × 2 | 18개 상주, 1개씩 | 98.21 | 9.21 | 9.28 | 1,034 |
-| 32K × 2 | 24개 상주, 2개씩 | 69.95 | 11.76 | 11.91 | 0 |
-| 64K × 1 | 상주 없이 1개씩 | 373.15 | 2.67 | 2.67 | 5,711 |
-| 64K × 1 | 18개 상주, 1개씩 | 188.86 | 4.76 | 4.76 | 885 |
-| 64K × 1 | 24개 상주, 1개씩 | 125.99 | 6.40 | 6.36 | 0 |
+| Context × requests | Sym policy | Decode ms/token | Throughput tokens/s | Matched PyTorch tokens/s | Free GPU MiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 32K × 2 | Fixed buffer for a whole request | 222.19 | 4.30 | 4.29 | 1,272 |
+| 32K × 2 | Keep 18, load 1 at a time | 98.21 | 9.21 | 9.28 | 1,034 |
+| 32K × 2 | Keep 24, load 2 at a time | 69.95 | 11.76 | 11.91 | 0 |
+| 64K × 1 | Keep none, load 1 at a time | 373.15 | 2.67 | 2.67 | 5,711 |
+| 64K × 1 | Keep 18, load 1 at a time | 188.86 | 4.76 | 4.76 | 885 |
+| 64K × 1 | Keep 24, load 1 at a time | 125.99 | 6.40 | 6.36 | 0 |
 
-64K의 Nsight 기록 (`trace64-phases.csv`)에서 0개, 18개, 24개 레이어를 남겼을 때 디코드 토큰당 CPU→GPU 전송이 각각 약 9GiB, 4.5GiB, 3GiB였다. 전송 시간은 370.40ms, 185.32ms, 123.55ms였고 모델 커널은 세 경우 모두 약 35ms였다. 0개 상주 추적은 세 레이어씩 읽었다. 이 장비에서는 **전송을 연산과 최대한 겹쳐도 남는 읽기량**이 긴 문맥의 디코드 속도를 결정했다.
+The 64K trace (`trace64-phases.csv`) read about 9, 4.5 and 3 GiB per decode token with zero, 18 and 24 layers retained. Transfers took 370.40, 185.32 and 123.55 ms respectively. Model kernels took about 35 ms in all three cases. The zero-retention trace read groups of three layers. **The bytes left to read after exploiting overlap set the long-context decode rate on this device.**
 
-### 요청마다 실제 종료 시점이 다를 때
+### When requests finish at different times
 
-모든 요청이 동시에 도착하고 CPU에 접두사가 있는 조건이다. 출력을 최대 128토큰으로 제한하고 종료 토큰이 나오면 해당 요청을 즉시 끝냈다. 한 번에 한 요청만 한 토큰씩 실행하고, 모든 정책에서 읽어야 할 레이어를 한 개씩 선읽기했다. 같은 문서와 스케줄을 써서 6라운드씩 측정했다.
+All requests arrived together with prefix hits. Each stopped when it emitted EOS or reached 128 tokens. One request generated one token per turn. All policies prefetched one layer at a time for the layers they needed. The same documents and schedule ran for six rounds.
 
-16K 네 요청 (`eos16-results.csv`)은 49, 79, 70, 81토큰을 생성해 총 279토큰이었다. 상주 정책에서는 각 요청에 22개 레이어를 보장했다. 재배분 정책에서는 한 요청이 끝나면 남은 요청 중 하나가 다음 차례에 읽는 14개 레이어를 추가로 남겨 전체를 상주시켰다. 필요한 14개를 모두 둘 공간이 있을 때만 실행했다.
+The four 16K requests (`eos16-results.csv`) produced 49, 79, 70 and 81 tokens, totaling 279. With partial residency each request retained 22 layers. When one request finished, the elastic policy let a remaining request keep all 14 additional layers on its next regular read, provided all 14 fit.
 
-| 정책 | CPU에서 읽은 KV 합계 GiB | 복원 차례 합계 | Sym 토큰/초 | PyTorch 토큰/초 | Sym 디코드 ms/토큰 | Sym ITL p95 ms |
-|---|---:|---:|---:|---:|---:|---:|
-| 매번 전체 읽기 | 636.4 | 279 | 10.25 | 10.24 | 97.61 | 413 |
-| 22개씩 상주 | 253.0 | 279 | 17.37 | 18.28 | 57.01 | 339 |
-| 22개씩 상주 후 공간 재배분 | 216.6 | 238 | 19.24 | 18.34 | 51.33 | 318 |
+| Policy | Total CPU KV reads GiB | Total restore turns | Sym tokens/s | PyTorch tokens/s | Sym decode ms/token | Sym ITL p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Read all each turn | 636.4 | 279 | 10.25 | 10.24 | 97.61 | 413 |
+| Keep 22 each | 253.0 | 279 | 17.37 | 18.28 | 57.01 | 339 |
+| Keep 22 each and reassign space | 216.6 | 238 | 19.24 | 18.34 | 51.33 | 318 |
 
-두 요청이 추가 공간을 받았다. 전체 상주 상태로 전환하는 2차례에도 KV를 읽었고, 그 뒤 디코드 41회에서 CPU 전송이 사라졌다. 첫 토큰 p95는 순서대로 388, 386, 385ms였다. 부분 상주와 재배분 모두 종료 시 여유가 최소 899MiB였다. 재배분이 고정 상주보다 빨랐던 라운드는 Sym에서 6회 중 4회였다.
+Two requests gained space. Both promotion turns still read KV. Subsequent decodes avoided 41 transfers from the CPU at the turn level. TTFT p95 was 388, 386 and 385 ms respectively. Both fixed and elastic residency retained at least 899 MiB free at the end. Within Sym, elastic beat fixed residency in four of six rounds.
 
-**16K 재검증에서 첫 실행의 Sym 우위는 유지되지 않았다.** 추가 12라운드 (`paireos16-results.csv`)에서 재배분 경로의 처리량은 Sym 17.48, PyTorch 19.01토큰/초였다. Sym의 고정 상주도 17.56토큰/초로, 이 실험에서는 재배분 전후의 중앙값이 비슷했다. 요청당 복원하는 양과 전송을 생략한 차례는 첫 실험과 같았다.
+**The initial Sym lead did not hold on the 16K repeat.** In 12 further rounds (`paireos16-results.csv`), elastic residency gave Sym 17.48 versus PyTorch 19.01 tokens/s. Fixed residency gave Sym 17.56 tokens/s, close to its elastic result. Read volume per request and the turns that skipped reads matched the initial run.
 
-두 실행에서 같은 입력과 경로에 해당하는 [18쌍을 합산](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/cohort-pairs.csv)했다. 고정 상주와 재배분의 처리량은 Sym에서 17.51→18.32, PyTorch에서 18.12→18.69토큰/초였다. 재배분은 고정 상주보다 Sym에서 12회 빨랐고 같은 라운드의 배수 중앙값은 1.071배였다. 재배분을 적용한 두 구현끼리 비교하면 Sym이 9회, PyTorch가 9회 빨랐다. PyTorch 시간 ÷ Sym 시간의 중앙값은 0.995배, 범위는 0.776~1.262배였다. 16K에서는 확실한 전송량 감소에 비해 처리량 증가는 작고 변동이 컸다.
+We [pooled 18 pairs](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/cohort-pairs.csv) with matching inputs and paths across both runs. Fixed to elastic raised Sym throughput from 17.51 to 18.32 and PyTorch from 18.12 to 18.69 tokens/s. Elastic beat fixed in 12 Sym rounds with a median paired ratio of 1.071×. With the elastic policy on both backends, Sym won nine and PyTorch won nine. Median PyTorch time divided by Sym time was 0.995× and ranged from 0.776× to 1.262×. At 16K the throughput effect was small and variable relative to the clear reduction in bytes.
 
-32K 두 요청 (`eos32-results.csv`)은 46, 79토큰에서 각각 끝났다. 먼저 끝난 요청의 18개 상주 레이어를 해제하면 남은 한 요청의 36개 레이어를 전부 유지할 수 있다. 두 요청이 아직 모두 살아 있을 때는 18개씩 유지했다. 이하 각 행의 첫 토큰 p95는 377~378ms다.
+The 32K pair (`eos32-results.csv`) finished at 46 and 79 tokens. While both were active each retained 18 layers. Once the first request released its share, the remaining request could keep all 36. TTFT p95 across the rows below was 377–378 ms.
 
-| 정책 | CPU에서 읽은 KV 합계 GiB | 복원 차례 합계 | Sym 토큰/초 | PyTorch 토큰/초 | Sym 디코드 ms/토큰 | Sym ITL p95 ms |
-|---|---:|---:|---:|---:|---:|---:|
-| 매번 전체 읽기 | 566.3 | 125 | 5.38 | 5.38 | 186.00 | 372 |
-| 18개씩 상주 | 287.7 | 125 | 10.14 | 10.37 | 97.12 | 226 |
-| 18개씩 상주 후 공간 재배분 | 212.9 | 92 | 12.11 | 11.75 | 80.87 | 202 |
+| Policy | Total CPU KV reads GiB | Total restore turns | Sym tokens/s | PyTorch tokens/s | Sym decode ms/token | Sym ITL p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Read all each turn | 566.3 | 125 | 5.38 | 5.38 | 186.00 | 372 |
+| Keep 18 each | 287.7 | 125 | 10.14 | 10.37 | 97.12 | 226 |
+| Keep 18 each and reassign space | 212.9 | 92 | 12.11 | 11.75 | 80.87 | 202 |
 
-고정 상주에서 재배분으로 바꾼 Sym의 처리량은 6회 모두 개선됐다. 같은 라운드에서의 배수는 중앙값 1.192배, 범위 1.112~1.227배였다. 같은 재배분 정책의 PyTorch와 비교하면 Sym이 3회 빨랐다. 응답이 끝나는 시점이 비슷하면 해제한 공간을 활용할 기회도 줄어든다.
+Elastic improved over fixed residency in all six Sym rounds. The median paired ratio was 1.192×, ranging from 1.112× to 1.227×. Against PyTorch with the same elastic policy, Sym won three rounds. If completion times are close, the scheduler has less opportunity to reuse released space.
 
-### 64K 문서 두 개에서의 지속적인 오프로딩
+### Sustained offload on two 64K documents
 
-각 문서를 단독으로 6라운드씩 생성했다. 두 정책 모두 첫 토큰 전에 36개 레이어를 전부 한 번 읽고, 이후에는 한 레이어씩 선읽기한다. 첫 토큰을 포함해 매 토큰마다 CPU 복원이 있다. 전후는 모든 레이어를 다시 읽는 경로와 18개를 GPU에 유지하는 경로를 가리킨다.
+We ran each document alone for six rounds. Both policies read all 36 layers once before the first token, then prefetched a layer at a time. Every token, including the first, involved CPU restore. The arrows compare reading all layers again with retaining 18 on the GPU.
 
-| 실제 종료까지의 출력 | Sym의 KV 읽기 합계 GiB | Sym 디코드 ms/토큰 | PyTorch 디코드 ms/토큰 | Sym 토큰/초 | PyTorch 토큰/초 | Sym 상주 후 GPU 여유 MiB |
-|---|---:|---:|---:|---:|---:|---:|
-| 문서 A, 10토큰 (`eos64-results.csv`) | 90.3→49.6 | 367.31→184.69 | 366.07→184.65 | 2.72→4.91 | 2.73→4.92 | 913 |
-| 문서 B, 62토큰 (`eos64b-results.csv`) | 559.9→284.4 | 362.88→184.00 | 362.96→183.13 | 2.75→5.35 | 2.76→5.37 | 838 |
+| Output through EOS | Total Sym KV reads GiB | Sym decode ms/token | PyTorch decode ms/token | Sym tokens/s | PyTorch tokens/s | Free GPU MiB after Sym retention |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Document A, 10 tokens (`eos64-results.csv`) | 90.3→49.6 | 367.31→184.69 | 366.07→184.65 | 2.72→4.91 | 2.73→4.92 | 913 |
+| Document B, 62 tokens (`eos64b-results.csv`) | 559.9→284.4 | 362.88→184.00 | 362.96→183.13 | 2.75→5.35 | 2.76→5.37 | 838 |
 
-문서 B에서 Sym의 첫 토큰 중앙값은 370.54→370.14ms로 비슷했다. 반면 61회 디코드를 거쳐 마지막 ID를 받기까지는 22.51초에서 11.59초로 줄었다. 첫 복원에서만 동작하는 최적화로는 얻기 어려운 차이다. 여기서는 첫 토큰까지 한 번만 복원하는 측정이 디코드 감소 효과를 거의 보여 주지 못했다.
+For document B, median Sym TTFT was 370.54 → 370.14 ms. Across 61 subsequent decodes, elapsed time through the last ID fell from 22.51 to 11.59 s. A measurement ending at the first restore would reveal almost none of this benefit.
 
-## 3. 여러 요청의 처리량과 대기 시간
+## 3. Throughput and waiting across requests
 
-### 요청마다 다른 문서를 쓸 때
+### Independent documents
 
-16K 네 요청을 2개씩 묶고 2개 레이어씩 전송하면 GPU 상주 없이 초당 10.46토큰, 20개 레이어를 남기면 21.12토큰이었다. 같은 정책의 PyTorch는 21.32토큰/초였다. Sym의 첫 토큰 p95는 20개 상주 시 389ms였고, 요청별 토큰 간격 p95는 상주 전 382ms에서 213ms로 줄었다. 이 실험에서는 CPU의 레이어별 블록을 배치에 맞게 미리 정렬했다. 배치를 구성하려고 기다리거나 도착 후 CPU 데이터를 재배치하는 시간은 포함하지 않았다.
+Batching four 16K requests in pairs and transferring two layers at a time gave 10.46 tokens/s with no resident layers and 21.12 with 20 retained. Matched PyTorch reached 21.32 tokens/s. Sym TTFT p95 was 389 ms with 20 layers retained. ITL p95 fell from 382 to 213 ms. CPU blocks had already been arranged by layer for these batches. The timings exclude waiting for a batch and regrouping CPU data after arrival.
 
-한 번 복원해서 더 많은 토큰을 만드는 방법도 있다. 16K 배치 2 실험 (`runs/batch16.jsonl`)에서 요청당 17회 복원하던 고정 버퍼를 8토큰마다 전환하면 복원은 3회, 처리량은 8.71에서 25.70토큰/초로 바뀌었다. 16토큰씩 처리하면 26.03토큰/초였지만 요청별 최장 대기의 p95는 988ms에서 1,693ms로 늘었다.
+Longer turns also amortize restores. In the 16K batch-two experiment (`runs/batch16.jsonl`), switching every eight tokens reduced restores per request from 17 to three and raised fixed-buffer throughput from 8.71 to 25.70 tokens/s. Sixteen-token turns gave 26.03 tokens/s but raised p95 of the longest gap per request from 988 to 1,693 ms.
 
-이 두 정책을 별도 프로세스에서 16라운드씩 재측정했다. 8토큰씩 (`runs/pair16q8.jsonl`)은 Sym 23.45, PyTorch 24.07토큰/초였다. 16토큰씩 (`runs/pair16.jsonl`)은 각각 26.47, 27.29토큰/초였다. 두 조건 모두 Sym이 9회 빨랐다. Sym의 요청별 최장 대기 p95는 970ms와 1,402ms로, 전환 주기를 늘리면서 대기 시간이 길어지는 경향은 유지됐다.
+Each schedule was repeated in a separate process for 16 rounds. Eight-token turns (`runs/pair16q8.jsonl`) yielded 23.45 tokens/s for Sym and 24.07 for PyTorch. Sixteen-token turns (`runs/pair16.jsonl`) yielded 26.47 and 27.29. Sym won nine rounds in each comparison. Sym longest-gap p95 rose from 970 to 1,402 ms with the longer interval.
 
-16K를 한 요청씩 (`runs/burst16.jsonl`) 실행하면서 다음 요청의 KV를 선읽기하면 4토큰씩과 8토큰씩 모두 19.67토큰/초였다. 요청별 최장 대기 p95는 978ms와 1,714ms였다. 이 경우에는 4개씩이 유리했다. 8K 배치 2 (`runs/batch8.jsonl`)에서는 8토큰씩 전환하면 42.56토큰/초로, 처음부터 모두 유지한 38.14토큰/초보다 빨랐다. 하지만 요청별 최장 대기 p95는 591ms 대 240ms였고 종료 시 GPU 여유도 0MiB 대 2,188MiB였다.
+Running one 16K request at a time (`runs/burst16.jsonl`) with next-request prefetch gave 19.67 tokens/s at both four and eight tokens per turn. Longest-gap p95 was 978 versus 1,714 ms, favoring four. At 8K, batch two (`runs/batch8.jsonl`), eight-token turns gave 42.56 tokens/s versus 38.14 for full residency. Longest-gap p95 was 591 versus 240 ms and final free GPU memory was 0 versus 2,188 MiB.
 
-8K 요청 네 개 (`runs/sched8.jsonl`)에서 한 번에 32개씩 생성하자 ITL p95는 96ms였지만 요청별 최장 대기 p95는 3,986ms였다. 16라운드 재검증 (`runs/pair8q32.jsonl`)에서도 이 값은 각각 111ms와 4,796ms였다. Sym 21.93, PyTorch 20.52토큰/초였으나 라운드별 속도 배수는 0.913~1.257배로 변동했다. 첫 토큰 이후 한 번만 길게 대기하는 요청이 많으면 토큰 간격 전체의 p95에서 이 대기가 빠질 수 있다. 대화형 서비스는 첫 토큰과 두 번째 토큰 사이의 지연, 요청별 최장 대기까지 확인하는 편이 좋다.
+At 8K × 4 (`runs/sched8.jsonl`), 32-token turns gave an ITL p95 of 96 ms while longest-gap p95 was 3,986 ms. In a 16-round repeat (`runs/pair8q32.jsonl`) those values were 111 and 4,796 ms. Sym gave 21.93 versus PyTorch 20.52 tokens/s, with paired ratios from 0.913× to 1.257×. One long pause after the first token can disappear from the pooled ITL p95. For interactive service, also monitor the first-to-second token gap and the longest wait per request.
 
-### 같은 문서에 다른 질문이 들어올 때
+### Different questions about one document
 
-#297의 문서 재사용 패턴을 길게 확장했다. 16K 문서 2개에 각각 질문 2개를 주고, 공통 접두사 토큰과 전체 K/V의 완전 일치를 검사했다. 이후 질문과 생성한 KV는 요청별로 분리했다.
+We extended the document reuse pattern from #297. For each of two 16K documents, two questions had identical prefix token IDs and exactly matching prefix K/V. Question-specific and generated KV stayed separate.
 
-| 접두사 사용 정책 | 요청당 복원 차례 | Sym 토큰/초 | PyTorch 토큰/초 | Sym ITL p95 ms |
-|---|---:|---:|---:|---:|
-| 질문별로 따로 복원 | 17 | 8.03 | 8.03 | 493 |
-| 매번 문서당 한 번만 읽기 | 17 | 12.78 | 12.80 | 310 |
-| 공유 접두사를 GPU에 유지 | 1 | 25.87 | 26.29 | 173 |
+| Prefix policy | Restore turns/request | Sym tokens/s | PyTorch tokens/s | Sym ITL p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Separate restore per question | 17 | 8.03 | 8.03 | 493 |
+| One read per document per turn | 17 | 12.78 | 12.80 | 310 |
+| Shared prefix on GPU | 1 | 25.87 | 26.29 | 173 |
 
-16K에서는 공통 접두사를 한 벌만 두면 모두 상주할 수 있다. 8K 실험 (`runs/shared8.jsonl`)에서는 네 요청을 개별 버퍼로 계속 유지할 수 있어 개별 버퍼가 37.61토큰/초로 공유 방식의 33.76토큰/초보다 빨랐다. 공유 방식은 피크 메모리를 12,631MiB에서 10,391MiB로 낮추고 첫 토큰 중앙값을 242ms에서 188ms로 줄였다.
+Keeping one copy per common prefix lets all the 16K requests fit. At 8K (`runs/shared8.jsonl`), four independent buffers could remain resident and gave 37.61 tokens/s versus 33.76 for sharing. Sharing reduced peak memory from 12,631 to 10,391 MiB and median TTFT from 242 to 188 ms.
 
-### 도착 시간이 다른 요청과 캐시 미스
+### Staggered arrivals and misses
 
-4K, 8K, 16K 요청 6개를 0~1,250ms에 걸쳐 투입했다. 2개는 실제 프리필을 다시 실행한 캐시 미스다. 합계 78토큰을 생성한 비교 실험 (`priority-results.csv`)에서 최대 4토큰씩 처리하되 첫 토큰을 기다리는 요청을 우선하면 첫 토큰 p95가 1,386ms에서 738ms로 줄었다. 처리량은 15.38에서 16.59토큰/초로 올랐으나, 기존 요청의 최장 토큰 간격 p95는 1,308ms에서 1,485ms로 늘었다. 마지막 16K 요청의 첫 차례 전 대기 (`priority-requests.csv`)는 중앙값 1,265ms에서 451ms로 줄었다.
+We injected six 4K, 8K and 16K requests over 0–1,250 ms. Two were misses that ran actual prefill. In a 78-token comparison (`priority-results.csv`), prioritizing requests waiting for the first token with turns of up to four tokens cut TTFT p95 from 1,386 to 738 ms. Throughput rose from 15.38 to 16.59 tokens/s. Existing requests' longest-gap p95 rose from 1,308 to 1,485 ms. Median wait before the first turn (`priority-requests.csv`) for the last 16K request fell from 1,265 to 451 ms.
 
-다른 도착 실험 (`arrival-results.csv`)에서 두 요청만 입장시켜 끝까지 유지하면 이미 들어온 요청의 ITL p95는 220ms였다. 반면 신규 요청을 포함한 TTFT p95가 3,608ms까지 늘었다. 입장한 요청만의 디코드 속도로 전체 서비스의 응답성을 판단하기 어렵다.
+In a separate arrival experiment (`arrival-results.csv`), admitting just two requests and keeping each through completion gave admitted requests an ITL p95 of 220 ms. Across all arrivals TTFT p95 reached 3,608 ms. Admission delay is part of service responsiveness.
 
-### 출력 길이를 미리 정하지 않았을 때
+### Unknown output length
 
-같은 입력과 도착 시점을 사용하되 실제로 종료 토큰이 나올 때 요청을 끝냈다. 순서대로 42, 67, 70, 70, 58, 86개를 생성해 총 393개였다. 6개 모두 128토큰 한도 전에 끝났다. 표는 6라운드 (`natural-results.csv`)의 결과이며, 시간과 전송량은 Sym에서 측정했다. 복원 횟수와 전송량은 여섯 요청 전체의 합계다.
+The same inputs and arrival times ran to actual EOS. They produced 42, 67, 70, 70, 58 and 86 tokens, or 393 in total. All six finished before the 128-token limit. The six-round table (`natural-results.csv`) reports times and bytes from Sym. Restore counts and traffic cover all six requests.
 
-| 정책 | Sym 토큰/초 | PyTorch 토큰/초 | TTFT p95 ms | ITL p95 ms | 복원 차례 | KV 읽기 GiB |
-|---|---:|---:|---:|---:|---:|---:|
-| 한 토큰씩 선읽기 | 12.93 | 13.00 | 920 | 527 | 391 | 558.2 |
-| 네 토큰씩 선읽기 | 19.52 | 19.09 | 1,526 | 1,115 | 105 | 150.6 |
-| 첫 토큰 우선, 최대 4개 | 18.20 | 20.24 | 761 | 1,137 | 106 | 151.2 |
-| 상주 공간이 나면 배정 | 16.00 | 15.77 | 984 | 500 | 112 | 208.1 |
-| 두 요청만 입장 | 20.76 | 20.37 | 13,092 | 171 | 4 | 6.8 |
+| Policy | Sym tokens/s | PyTorch tokens/s | TTFT p95 ms | ITL p95 ms | Restore turns | KV reads GiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Prefetch with one-token turns | 12.93 | 13.00 | 920 | 527 | 391 | 558.2 |
+| Prefetch with four-token turns | 19.52 | 19.09 | 1,526 | 1,115 | 105 | 150.6 |
+| First-token priority, up to 4 | 18.20 | 20.24 | 761 | 1,137 | 106 | 151.2 |
+| Promote when space opens | 16.00 | 15.77 | 984 | 500 | 112 | 208.1 |
+| Admit two at a time | 20.76 | 20.37 | 13,092 | 171 | 4 | 6.8 |
 
-첫 토큰 우선 정책은 신규 요청의 대기 시간을 줄였지만, 이 긴 출력 조건에서는 기본 4토큰 방식보다 처리량이 낮았다. 4,864MiB의 상주 공간을 배정한 정책은 나머지 요청을 레이어별로 읽다가 자리가 날 때 두 요청을 추가로 상주시켰다. 총 387개의 디코드 토큰 중 281개는 상주 상태에서 계산했다. 요청별 기록 (`natural-requests.csv`)에서 마지막 16K 요청이 첫 차례를 얻기까지 기다린 시간의 중앙값은 두 요청만 입장시키면 12,483ms, 상주 공간을 배정하면 680ms, 첫 토큰을 우선하면 462ms였다.
+First-token priority shortened the initial wait but delivered lower throughput than ordinary four-token turns for these long outputs. With 4,864 MiB reserved for residency, nonresident requests streamed layers until space opened for two more promotions. Of 387 decode tokens, 281 ran resident. Request records (`natural-requests.csv`) show the last 16K request waited a median 12,483 ms for its first turn under two-request admission, 680 ms with residency assignment and 462 ms with first-token priority.
 
-같은 여섯 요청에 첫 토큰 우선 처리와 상주를 함께 적용 (`responsive-results.csv`)한 결과도 확인했다.
+We also combined first-token priority with residency (`responsive-results.csv`) on the same six requests.
 
-| 정책 | Sym 토큰/초 | PyTorch 토큰/초 | Sym TTFT p95 ms | Sym ITL p95 ms | Sym 요청별 최장 간격 p95 ms |
-|---|---:|---:|---:|---:|---:|
-| 상주 공간만 배정 | 15.41 | 16.30 | 976 | 512 | 923 |
-| 상주 공간 배정과 첫 토큰 우선 | 15.93 | 16.23 | 734 | 505 | 1,619 |
-| 첫 토큰 우선, 최대 2토큰씩 선읽기 | 17.43 | 16.89 | 724 | 741 | 1,246 |
+| Policy | Sym tokens/s | PyTorch tokens/s | Sym TTFT p95 ms | Sym ITL p95 ms | Sym longest gap p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Promotion only | 15.41 | 16.30 | 976 | 512 | 923 |
+| Promotion and first-token priority | 15.93 | 16.23 | 734 | 505 | 1,619 |
+| First-token priority and prefetch, up to 2 | 17.43 | 16.89 | 724 | 741 | 1,246 |
 
-첫 토큰을 우선하면서 상주 공간을 배정한 6번째 라운드 (`runs/responsive.jsonl`)에서 A 요청은 101ms에 첫 토큰을 받았다. 두 번의 4K 캐시 미스를 포함해 B부터 F까지 첫 토큰을 받은 뒤, A의 두 번째 토큰은 1,692ms에 나왔다. 첫 토큰 p95와 ITL p95를 모두 줄여도 이미 응답 중인 요청이 오래 멈출 수 있다.
+In round six (`runs/responsive.jsonl`) request A received its first token at 101 ms. It saw its second at 1,692 ms, after requests B through F all received their first tokens, including two 4K misses. Both TTFT and ITL p95 can improve while an active request stalls.
 
-### 응답 중인 요청이 오래 멈추지 않게 하는 방법
+### Limiting stalls for active requests
 
-새로운 6라운드 비교 (`fairness-results.csv`)에서 신규 요청에 첫 토큰을 주기 전에 기존 요청이 마지막으로 출력을 받은 시각을 확인했다. 그 뒤로 500ms 이상 지난 요청이 있으면 가장 오래 기다린 요청을 한 차례 처리한 다음 다시 결정했다. 세 경로 모두 4,864MiB 안에서 가능한 요청을 GPU에 상주시켰다. 아래 지연은 Sym에서 측정했다.
+In a new six-round comparison (`fairness-results.csv`), before serving a new first token we checked the time since each active request's last output. If any had waited at least 500 ms, the longest-waiting one received a turn before reconsideration. All three policies retained as many requests as possible within 4,864 MiB. Latencies below are for Sym.
 
-| 대기열 정책 | Sym 토큰/초 | PyTorch 토큰/초 | TTFT p95 ms | ITL p95 ms | 요청별 최장 대기 p95 ms |
-|---|---:|---:|---:|---:|---:|
-| 순서대로 순환 | 16.15 | 16.73 | 930 | 499 | 908 |
-| 첫 토큰 우선 | 17.21 | 15.80 | 685 | 457 | 1,570 |
-| 첫 토큰 우선과 500ms 대기 확인 | 16.98 | 17.10 | 720 | 475 | 942 |
+| Queue policy | Sym tokens/s | PyTorch tokens/s | TTFT p95 ms | ITL p95 ms | Longest gap p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Round robin | 16.15 | 16.73 | 930 | 499 | 908 |
+| First-token priority | 17.21 | 15.80 | 685 | 457 | 1,570 |
+| First-token priority with a 500 ms wait check | 16.98 | 17.10 | 720 | 475 | 942 |
 
-마지막 정책은 첫 토큰만 우선할 때보다 신규 요청의 첫 토큰 p95를 35ms 늘리고 기존 요청의 최장 대기 p95를 약 628ms 줄였다. 처리량은 두 정책이 각 3라운드에서 우세했다. 마지막 라운드 (`runs/fairness.jsonl`)에서 A의 첫 두 토큰은 95ms와 1,600ms에 나왔지만 대기 시간을 확인하면 94ms와 683ms에 나왔다. 그 대신 F의 첫 토큰은 1,565ms에서 1,760ms로 늦어졌다. 500ms는 우선권을 다시 판단하는 기준이다. 이미 시작한 프리필은 중단할 수 없어 최장 대기는 이 값을 넘는다.
+Compared with first-token priority alone, the wait check increased TTFT p95 by 35 ms and reduced longest-gap p95 by about 628 ms. Each policy won three throughput rounds. In the last round (`runs/fairness.jsonl`), A's first two tokens arrived at 95 and 1,600 ms without the check and at 94 and 683 ms with it. F's first token moved from 1,565 to 1,760 ms. The 500 ms threshold triggers reconsideration at turn boundaries. Ongoing prefill cannot be interrupted, so delays can exceed it.
 
-이 실험은 **실제 모델과 전송을 사용한 단일 프로세스 재생**이다. 도착 패턴은 실험용으로 정했으며 네트워크, 원격 저장소, 분산 통신과 실제 트래픽 분포를 포함하지 않는다. 동일 문서를 반복했으므로 관측한 p95를 운영 환경의 지연 보장으로 사용하기 어렵다.
+This is **a single-process replay with a real model and real transfers**. Arrivals were scripted. Network, remote storage, distributed communication and production arrival distributions were outside the test. Repeating the same documents cannot establish production latency guarantees.
 
-## 4. 디코드에서 CPU가 GPU 작업을 제출하는 비용
+## 4. Host submission during decode
 
-16K 추적 (`gap16-steps.csv`)에서는 이미 메모리에 있는 KV로도 한 토큰을 처리할 때 GPU 커널이 약 2,000번 실행됐다. 동일한 입력에 모델을 한 연산씩 실행하는 방식과 CUDA Graph를 재생하는 방식을 비교했다. 첫 토큰까지는 원래 방식으로 실행했다. Sym #307은 복원할 때 새 GPU 메모리를 반환하므로 그래프가 요구하는 고정 주소로 다시 복사했다. 아래 두 방식 모두 이 추가 복사를 포함한다.
+The 16K trace (`gap16-steps.csv`) still recorded about 2,000 GPU kernels per token with KV already resident. We compared eager execution with CUDA Graph replay for the same inputs. First tokens ran eagerly. Sym #307 returns fresh GPU memory, so we copied it again to the fixed address required by the graph. Both paths in the comparison include this copy when restoring.
 
-| 조건 | Sym 일반 실행 토큰/초 | Sym 그래프 토큰/초 | PyTorch 그래프 토큰/초 | Sym 디코드 ms/토큰 전→후 | Sym 요청별 최장 대기 p95 ms 전→후 |
-|---|---:|---:|---:|---:|---:|
-| 16K 단일 요청, 계속 상주 (`runs/hold16.jsonl`) | 17.64 | 33.67 | 33.64 | 49.02→20.40 | 110→21 |
-| 8K 4개, 4토큰마다 복원 (`runs/graph8.jsonl`) | 23.91 | 41.80 | 41.82 | 39.82→20.96 | 898→315 |
-| 16K 4개, 4토큰마다 복원 (`runs/graph16.jsonl`) | 18.66 | 31.02 | 31.02 | 49.42→26.71 | 902→430 |
+| Condition | Sym eager tokens/s | Sym graph tokens/s | PyTorch graph tokens/s | Sym decode ms/token before → after | Sym longest gap p95 ms before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 16K × 1, resident (`runs/hold16.jsonl`) | 17.64 | 33.67 | 33.64 | 49.02→20.40 | 110→21 |
+| 8K × 4, restore every 4 tokens (`runs/graph8.jsonl`) | 23.91 | 41.80 | 41.82 | 39.82→20.96 | 898→315 |
+| 16K × 4, restore every 4 tokens (`runs/graph16.jsonl`) | 18.66 | 31.02 | 31.02 | 49.42→26.71 | 902→430 |
 
-16K 단일 요청에서는 12회 모두, 8K와 16K 네 요청에서는 각각 6회 모두 그래프가 빨랐다. [그래프 준비와 검증](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/graph-costs.csv)은 위에서부터 각각 1.30초, 1.04초, 1.29초가 별도로 들었다. 같은 조건의 실행 중앙값 차이로 계산하면 준비 비용을 회수하려면 16K 단일 요청은 3번, 네 요청은 한 묶음이 필요하다. 매 디코드 위치의 실제 유효 길이로 그래프 16개를 미리 만들 수 있는 조건이다.
+Graphs won all 12 rounds at 16K × 1 and all six rounds in each four-request case. [Preparation and validation](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/graph-costs.csv) took an additional 1.30, 1.04 and 1.29 s in row order. At the measured difference in median trial times, recovery takes three single-request 16K runs or one four-request group. This assumes 16 prebuilt graphs for the exact valid length of each decode step.
 
-8K에서 그래프를 사용해도 **매 토큰 KV 전체를 읽으면 18.59토큰/초**였다. 4토큰마다 읽을 때 41.80, 8토큰마다 읽을 때 43.14토큰/초였다. 이 마지막 차이의 대가로 요청별 최장 대기 p95가 315ms에서 537ms로 늘었다.
+At 8K, **reading the entire KV every token gave only 18.59 tokens/s even with graphs**. Reading every four tokens gave 41.80 and every eight gave 43.14. The latter increase came with a rise in longest-gap p95 from 315 to 537 ms.
 
-16K에서는 1, 2, 4토큰마다 전환했을 때 9.69, 17.97, 31.02토큰/초였고 요청별 최장 대기 p95는 모두 약 430ms였다. 8개씩 처리하면 34.32토큰/초로 올랐지만 최장 대기 p95가 654ms로 늘었다. 따라서 이 입력에서는 4토큰을 첫 시험값으로 권한다. 이 방식은 #307의 기존 복원 API에 실험용 그래프와 스케줄러를 조합한다.
+At 16K, switching every one, two and four tokens yielded 9.69, 17.97 and 31.02 tokens/s. Longest-gap p95 stayed near 430 ms. At eight it reached 34.32 tokens/s and the gap rose to 654 ms. Start at four for these inputs. This configuration combines #307's existing restore API with an experimental graph runner and scheduler.
 
-별도의 PyTorch 대조군 (`runs/direct8.jsonl`)은 두 개의 고정 GPU 버퍼에 바로 전송한다. 한 토큰마다 복원하면 초당 20.32토큰, 4개마다 복원하면 42.80토큰이었다. 한 고정 버퍼로 추가 복사하는 PyTorch의 18.80, 41.82토큰/초와 비교할 수 있다. 직접 전송 방식은 주소별로 그래프를 만들어 준비 시간이 2.13초로 늘었다. 버퍼 수와 전송 순서의 영향을 분리하려고 다음 실험을 했다.
+A separate 8K PyTorch control (`runs/direct8.jsonl`) transferred directly into two fixed GPU buffers. It delivered 20.32 tokens/s with a restore per token and 42.80 with a restore every four. PyTorch staging into a single buffer gave 18.80 and 41.82 tokens/s. Direct writes required graphs per address and increased setup to 2.13 s. Further tests separated buffer count from transfer order.
 
-16K의 같은 PyTorch 대조군 (`runs/direct16.jsonl`)은 4토큰마다 복원할 때 19.04→33.55토큰/초로 개선됐다. 그래프 준비·검증에는 2.57초가 들었고, TTFT p95와 요청별 최장 대기 p95는 그래프 사용 시 각각 451ms와 396ms였다.
+In the same 16K PyTorch control (`runs/direct16.jsonl`), graphs raised throughput from 19.04 to 33.55 tokens/s with restores every four tokens. Preparation and validation took 2.57 s. With graphs, TTFT and longest-gap p95 were 451 and 396 ms respectively.
 
-### 길이가 섞이고 종료 시점을 모르는 요청
+### Mixed lengths and unknown output limits
 
-캐시 미스가 두 번 있는 여섯 요청 (`livegraph-results.csv`)에서도 첫 토큰을 우선하고 네 토큰씩 전환했다. 길이마다 처음 24개 디코드 위치를 미리 준비했다. 4K, 8K, 16K가 가장 큰 입력 크기의 GPU 버퍼 하나를 공유한다. 전체 디코드 387회 중 144회를 그래프로 실행하고 나머지 243회는 일반 실행했다.
+With six requests and two cold misses (`livegraph-results.csv`), the scheduler prioritized first tokens and switched every four tokens. We prepared the first 24 decode positions per length. The 4K, 8K and 16K graphs shared one maximum-size GPU buffer. Of 387 decode steps, 144 replayed graphs and 243 ran eagerly.
 
-| 정책 | Sym 토큰/초 | PyTorch 토큰/초 | Sym 디코드 ms/토큰 | Sym TTFT p95 ms | Sym ITL p95 ms |
-|---|---:|---:|---:|---:|---:|
-| 일반 실행 | 15.76 | 15.69 | 59.97 | 887 | 1,262 |
-| 고정 주소로 복사 후 일반 실행 | 15.07 | 15.25 | 62.85 | 898 | 1,266 |
-| 고정 주소로 복사 후 그래프 | 17.76 | 17.05 | 53.00 | 908 | 1,187 |
+| Policy | Sym tokens/s | PyTorch tokens/s | Sym decode ms/token | Sym TTFT p95 ms | Sym ITL p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Eager | 15.76 | 15.69 | 59.97 | 887 | 1,262 |
+| Stage at fixed address, eager | 15.07 | 15.25 | 62.85 | 898 | 1,266 |
+| Stage at fixed address, graph | 17.76 | 17.05 | 53.00 | 908 | 1,187 |
 
-세 경로 모두 이미 그래프와 고정 버퍼를 확보한 프로세스에서 실행했다. Sym은 그래프 재생 시 두 대조군보다 각각 6회 모두 빨랐다. 고정 주소로 복사하는 두 경로에서는 여섯 요청을 처리하는 동안 GPU 내부 복사가 49.77GiB 추가됐다. 그래프 72개를 준비하고 검증한 4.71초는 표 밖이다.
+All three paths ran in a process with the graphs and fixed buffer already allocated. Sym replay beat each control in all six rounds. Paths staging at a fixed address added 49.77 GiB of GPU-internal copies over the six requests. Preparing and checking 72 graphs took 4.71 s outside the table.
 
-Sym의 GPU 메모리 예약량은 17,770MiB까지 늘었고 종료 시 여유가 0MiB였다. 그래프를 준비하지 않은 별도 실행 (`natural-results.csv`)에서는 같은 첫 토큰 우선 정책이 18.20토큰/초였다. 프로세스와 실행 시점이 달라 직접적인 인과 추론은 어렵다. 그래프를 켜는 비용까지 포함한 이점은 이 구성에서 확인하지 못했다.
+Sym's GPU reservations reached 17,770 MiB and free memory at completion reached 0 MiB. The same first-token priority in a separate run without graph setup (`natural-results.csv`) achieved 18.20 tokens/s. The process and timing differed, which limits causal interpretation. This configuration did not demonstrate a benefit once the full cost of enabling graphs was included.
 
-## 5. Sym에서 고정 주소로 직접 복원한 결과
+## 5. Direct restore into a fixed GPU address
 
-[#307에 적용하는 실험용 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)를 별도 복사본에서 검증했다. 호출자가 GPU 버퍼를 주면 Sym이 거기에 바로 복원한다. 두 경로 모두 같은 고정 버퍼 두 개에 같은 모델 그래프 32개를 사용했다. 기준은 새로 복원된 KV를 고정 주소로 한 번 더 옮기고, 변경 후에는 CPU에서 그 주소로 직접 전송한다. 각 요청은 17토큰을 생성했다.
+We verified a [local patch to #307](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch) in a separate copy. A caller can provide the GPU destination. Both paths share the same two fixed buffers and 32 model graphs. The baseline first restores into a new allocation and then copies KV to the fixed address. The experimental path transfers straight there from the CPU. Each request generates 17 tokens.
 
-| 접두사 4개 | 전환 주기 | Sym 전→후 토큰/초 | Sym 디코드 전→후 ms/토큰 | PyTorch 직접 전송 토큰/초 | Sym 라운드별 개선 배수 중앙값 |
-|---|---:|---:|---:|---:|---:|
+| Four prefixes | Turn size | Sym before → after tokens/s | Sym decode before → after ms/token | PyTorch direct tokens/s | Median paired Sym speedup |
+| --- | ---: | ---: | ---: | ---: | ---: |
 | 8K (`runs/slots8.jsonl`) | 1 | 18.52→20.25 | 52.08→48.04 | 20.20 | 1.089 |
 | 8K | 4 | 41.24→43.02 | 20.98→20.01 | 43.28 | 1.042 |
 | 16K (`runs/slots16.jsonl`) | 1 | 9.42→10.34 | 105.08→95.64 | 10.40 | 1.097 |
 | 16K | 4 | 29.58→32.94 | 28.23→25.10 | 33.01 | 1.115 |
 
-네 조건 모두 Sym에서 8회 중 8회 개선됐다. 피크 GPU 할당량은 8K에서 11,357→10,199MiB, 16K에서 14,942→12,632MiB였다. 16K에서는 종료 시 GPU 여유 최솟값이 0→1,606MiB로 바뀌었다. 이 경우에는 추가 복사와 메모리 압박이 함께 줄었다.
+Sym improved in eight of eight rounds for all four conditions. Peak GPU allocation fell from 11,357 to 10,199 MiB at 8K and from 14,942 to 12,632 MiB at 16K. At 16K, minimum free memory at completion rose from zero to 1,606 MiB. Both the extra copy and memory pressure declined.
 
-16K의 첫 실행은 64회 측정이 모두 끝난 뒤 [실행기 종료 오류](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction)가 발생했다. 동일 조건 64회 재실행 (`runs/slots16r.jsonl`)에서 1토큰마다 전환하면 9.46→10.36토큰/초, 4토큰마다 전환하면 29.99→32.82토큰/초였다. 둘 다 8라운드 모두 빨랐다. 직접 복원한 PyTorch는 각각 10.38, 32.92토큰/초였다.
+The initial 16K run had a [launcher exit error](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction) after all 64 measurements had finished. An independent repeat of 64 trials (`runs/slots16r.jsonl`) improved from 9.46 to 10.36 tokens/s with one-token turns and from 29.99 to 32.82 with four-token turns. Both changes won all eight rounds. Direct PyTorch achieved 10.38 and 32.92 tokens/s respectively.
 
-[별도 GPU 추적](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis)에서 16K 디코드 32토큰의 CPU→GPU 전송 시간은 전후 각각 3,028.61ms와 3,028.64ms였다. 새 버퍼에서 고정 주소로 다시 옮기던 GPU 내부 복사 72.18GiB가 사라졌다. 이 복사에 걸린 시간은 토큰당 8.32ms였다.
+A [separate trace](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis) measured 3,028.61 ms of H2D before and 3,028.64 ms after over 32 decode tokens at 16K. Direct restore removed 72.18 GiB of GPU-internal copies from fresh buffers to fixed addresses. These copies had cost 8.32 ms/token.
 
-16K에서 4토큰씩 생성하면 요청당 5회 복원한다. 재실행에서 고정 주소로 직접 복원하면 디코드가 27.76→25.21ms/토큰, TTFT p95가 495→460ms, ITL p95가 432→396ms, 요청별 최장 대기 p95가 448→407ms로 줄었다. 종료 시 GPU 여유 최솟값은 0→1,613MiB였다. 두 경로가 공유한 준비·검증 비용은 2.53초로 별도다. 매 토큰마다 전환한다면 10.36토큰/초에 그쳐 같은 장비의 22개 레이어 분산 상주보다 느렸다. 고정 주소 지원이 있어도 CPU에서 다시 읽을 KV를 줄이는 정책이 중요하다.
+At 16K with four tokens per turn, each request restores five times. Direct restore in the repeat reduced decode from 27.76 to 25.21 ms/token, TTFT p95 from 495 to 460 ms, ITL p95 from 432 to 396 ms and longest-gap p95 from 448 to 407 ms. Minimum final free memory rose from 0 to 1,613 MiB. The two paths shared 2.53 s of preparation and validation outside timing. With one-token turns the direct path achieved only 10.36 tokens/s, slower than distributing 22 resident layers on the same GPU. Reducing CPU reads still matters with direct destinations.
 
-16K 배치 2 (`runs/slotsbatch16.jsonl`)에서는 고정 GPU 버퍼 하나에 직접 전송했다. 다음 배치는 선읽기하지 않는다. 8토큰씩 생성할 때 그래프를 사용하면 24.32→31.68토큰/초로 올랐고, 디코드 비용은 34.53→24.39ms/토큰으로 줄었다. 16토큰씩 연속 생성한 결과는 38.47토큰/초로 높았지만 첫 토큰 뒤에 가장 오래 기다린 시간의 p95도 807ms였다. 이 조건에서는 첫 순회 이후 요청당 단 한 번의 추가 복원만 한다.
+At 16K, batch size two (`runs/slotsbatch16.jsonl`), direct transfer used a single fixed buffer without prefetching the next batch. At eight-token turns, graphs increased throughput from 24.32 to 31.68 tokens/s and reduced decode cost from 34.53 to 24.39 ms/token. Sixteen-token turns achieved 38.47 tokens/s with a longest-gap p95 of 807 ms after the first token. This case restores just once more after the first pass.
 
-### 16K를 실제 종료 토큰까지 실행할 때
+### Four 16K requests through EOS
 
-앞서 측정한 16K 네 문서와 같은 279토큰 (`adapting16-results.csv`)에서 고정 버퍼 두 개로 직접 복원했다. 두 주소에 대해 각 36개 위치를 캡처했다. 총 275회 디코드 중 144회는 그래프를 사용할 수 있었다. 아래 시간은 Sym에서 측정했다. 첫 토큰 p95는 448~449ms였다.
+On the same 279 tokens across four 16K documents (`adapting16-results.csv`), direct restore alternated two fixed buffers. Capture covered 36 positions per address. Of 275 decodes, 144 used graphs. The latency columns show Sym. TTFT p95 ranged from 448 to 449 ms.
 
-| 전환 주기와 실행 방식 | Sym 토큰/초 | PyTorch 토큰/초 | 디코드 ms/토큰 | ITL p95 ms | 요청별 최장 대기 p95 ms | 전체 복원 차례 |
-|---|---:|---:|---:|---:|---:|---:|
-| 4개씩, 일반 실행 | 21.74 | 19.69 | 45.18 | 645 | 904 | 74 |
-| 4개씩, 처음 36회 그래프 | 29.43 | 27.52 | 32.81 | 453 | 826 | 74 |
-| 6개씩, 처음 36회 그래프 | 30.37 | 29.75 | 31.75 | 544 | 1,361 | 51 |
-| 그래프 6개씩, 이후 일반 실행 2개씩 | 25.98 | 25.28 | 37.39 | 398 | 632 | 94 |
+| Turn size and execution | Sym tokens/s | PyTorch tokens/s | Decode ms/token | ITL p95 ms | Longest gap p95 ms | Total restore turns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4, eager | 21.74 | 19.69 | 45.18 | 645 | 904 | 74 |
+| 4, graph for 36 steps | 29.43 | 27.52 | 32.81 | 453 | 826 | 74 |
+| 6, graph for 36 steps | 30.37 | 29.75 | 31.75 | 544 | 1,361 | 51 |
+| 6 with graphs, then 2 eager | 25.98 | 25.28 | 37.39 | 398 | 632 | 94 |
 
-모든 경로가 그래프를 미리 준비한 프로세스에서 실행됐다. 준비·검증에는 4.48초가 걸렸다. 4개씩 처리할 때 그래프 재생의 이득은 6라운드 중 5회 관측됐고, 중앙값 차이로 계산하면 같은 네 요청을 2회 처리해야 준비 비용을 회수한다. 4개에서 6개로 전환 주기를 늘린 효과는 같은 라운드의 속도 배수 중앙값이 1.009배였다. 이 16K 입력에서는 4개씩에 먼저 맞춰 보고, 응답 중 멈춤이 길면 그래프 범위 밖에서 주기를 더 짧게 하는 편이 낫다.
+The process prepared graphs before measuring any path. Preparation and validation cost 4.48 s. At four tokens per turn, graphs helped in five of six rounds. Based on the difference in medians, setup would pay back after two equivalent groups. Extending the turn from four to six tokens gave a median paired speedup of 1.009×. Start with four and shorten turns beyond graph coverage if pauses become excessive.
 
-### 같은 개수의 그래프를 더 오래 사용할 때
+### Extending coverage with the same number of graphs
 
-같은 16K 네 요청에서 그래프 72개를 한 주소에 모았다. 두 번째 주소는 전송용으로만 쓴다. 선읽기를 하면 CPU에서 두 번째 주소로 KV를 전송하고 연산용 주소로 한 번 더 복사한다. 다음 선읽기는 이 복사가 끝나야 시작한다. 선읽기를 하지 않으면 연산용 주소에 바로 복원한다. 독립된 6라운드 (`bank16-results.csv`)에서 두 가지를 비교했다. 첫 토큰은 모두 일반 실행한다.
+We placed all 72 graphs at one address and used the second only for data transfer. With prefetch, the CPU supplies KV to that second address and a device copy moves it to the compute address. The next prefetch must wait until this copy finishes. Without prefetch we restore straight to the compute address. Six independent rounds (`bank16-results.csv`) compare both options. First tokens always run eagerly.
 
-| 전환 주기와 실행 방식 | Sym 토큰/초 | PyTorch 토큰/초 | Sym 디코드 ms/토큰 | Sym TTFT p95 ms | Sym ITL p95 ms | Sym 최장 대기 p95 ms |
-|---|---:|---:|---:|---:|---:|---:|
-| 4개씩 일반 실행과 선읽기 | 20.53 | 19.28 | 47.67 | 475 | 646 | 1,108 |
-| 4개씩 그래프, 선읽기 생략 | 21.27 | 21.82 | 45.28 | 668 | 630 | 633 |
-| 4개씩 그래프와 선읽기 | 35.60 | 36.01 | 26.74 | 476 | 337 | 343 |
-| 6개씩 그래프와 선읽기 | 39.70 | 38.98 | 23.81 | 476 | 431 | 448 |
+| Turn size and execution | Sym tokens/s | PyTorch tokens/s | Sym decode ms/token | Sym TTFT p95 ms | Sym ITL p95 ms | Sym longest gap p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4, eager and prefetch | 20.53 | 19.28 | 47.67 | 475 | 646 | 1,108 |
+| 4, graph without prefetch | 21.27 | 21.82 | 45.28 | 668 | 630 | 633 |
+| 4, graph and prefetch | 35.60 | 36.01 | 26.74 | 476 | 337 | 343 |
+| 6, graph and prefetch | 39.70 | 38.98 | 23.81 | 476 | 431 | 448 |
 
-총 275회 디코드 중 261회에 그래프를 재생했다. 앞의 두 주소에 36개씩 배분한 실험에서는 144회였다. 4토큰 전환에서 추가 GPU 내부 복사 165.84GiB가 생겼어도 선읽기가 없는 경로보다 6회 모두 빨랐다. 같은 선읽기를 쓴 일반 실행과 비교해도 6회 모두 개선됐다. 그래프 준비와 검증 4.33초가 별도로 들었다. 4개씩 선읽기할 때의 실행 시간 중앙값은 일반 실행 13.59초, 그래프 7.84초여서 이 묶음에서는 준비 시간을 한 번 더해도 이득이 남았다. 이 계산은 그래프 준비 단계와 같은 모델, 입력 길이, 배치와 버퍼가 유지되는 경우에 해당한다.
+This arrangement replayed 261 of 275 steps, compared with 144 when each address had 36 graphs. Despite 165.84 GiB of extra internal copies at four-token turns, prefetch with graphs beat both graph replay without prefetch and eager decode with prefetch in every round. Graph setup and validation took another 4.33 s. Median trial time with prefetch was 13.59 s eager and 7.84 s with graphs. Even adding setup once leaves a benefit for this group, assuming the same model, lengths, batch size and buffers.
 
-**실제 출력이 긴 16K 묶음에서는 4개씩 그래프와 선읽기를 우선 권한다.** 6개씩이면 처리량이 6회 모두 더 높았고 요청별 최장 대기 p95는 약 105ms 늘었다. 6개씩일 때 Sym은 같은 정책의 PyTorch보다 4회 빨랐고, 라운드별 배수는 1배 양쪽에 걸쳤다. 출력이 짧거나 그래프를 충분히 쓸 수 있는 입력이라면 앞의 직접 복원으로 추가 GPU 내부 복사를 피하는 선택도 가능하다.
+**For repeated long outputs at 16K, start with graph replay, prefetch and four-token turns.** Six tokens improved throughput in all six rounds but added about 105 ms to longest-gap p95. At six, Sym beat matched PyTorch in four rounds with ratios on both sides of one. When outputs are short or coverage already suffices, the direct two-address option can avoid the extra device copy.
 
-### 여섯 요청에 길이별 고정 버퍼 사용
+### Six requests with one fixed buffer per length
 
-4K, 8K, 16K마다 GPU 버퍼를 하나씩 할당했다. 첫 토큰을 우선하고, 다음 요청의 길이가 현재 요청과 같을 때는 선읽기를 미룬다. 같은 여섯 요청의 393토큰 (`mixedslots-results.csv`)에서 그래프 72개를 준비하고 검증하는 데 4.55초가 들었다. 세 길이의 처음 24회 디코드에 그래프를 사용한다.
+We allocated one GPU buffer for each of 4K, 8K and 16K. First tokens take priority. If the next request uses the current length, prefetch waits. In the same 393-token mix (`mixedslots-results.csv`), preparation and validation of 72 graphs took 4.55 s for the first 24 decode positions at each length.
 
-| 전환 주기와 실행 방식 | Sym 토큰/초 | PyTorch 토큰/초 | Sym 디코드 ms/토큰 | Sym TTFT p95 ms | Sym ITL p95 ms | Sym 최장 대기 p95 ms |
-|---|---:|---:|---:|---:|---:|---:|
-| 4개씩 일반 실행 | 19.93 | 19.88 | 46.71 | 711 | 1,130 | 1,613 |
-| 4개씩, 처음 24회 그래프 | 23.54 | 23.24 | 38.84 | 723 | 950 | 1,347 |
-| 2개씩, 처음 24회 그래프 | 20.59 | 21.38 | 45.10 | 699 | 609 | 1,093 |
-| 그래프 4개씩, 이후 일반 실행 2개씩 | 20.85 | 23.47 | 44.45 | 737 | 704 | 3,061 |
+| Turn size and execution | Sym tokens/s | PyTorch tokens/s | Sym decode ms/token | Sym TTFT p95 ms | Sym ITL p95 ms | Sym longest gap p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 tokens, eager | 19.93 | 19.88 | 46.71 | 711 | 1,130 | 1,613 |
+| 4, graph for 24 steps | 23.54 | 23.24 | 38.84 | 723 | 950 | 1,347 |
+| 2, graph for 24 steps | 20.59 | 21.38 | 45.10 | 699 | 609 | 1,093 |
+| 4 with graphs, then 2 eager | 20.85 | 23.47 | 44.45 | 737 | 704 | 3,061 |
 
-4개씩 처리하는 Sym은 그래프를 사용하면 6회 모두 개선됐다. 같은 6개 요청을 두 묶음 처리할 때부터 준비 비용을 회수할 것으로 추정했다. 고정 주소로 한 번 더 복사하는 방식보다 GPU 피크 할당은 약 1,711MiB 줄었으나 이 구성에서도 종료 시 여유가 0MiB까지 떨어졌다.
+With four-token turns Sym improved in all six rounds using graphs. The estimated break-even point was two groups of these six requests. Peak GPU allocation fell by about 1,711 MiB compared with staging at fixed addresses. Final headroom still reached zero.
 
-마지막 정책은 Sym이 6회 모두 PyTorch보다 느렸다. 차례별 시간 합계 (`traffic-phases.csv`)를 보면 그래프만 쓴 구간은 토큰당 20.93ms와 20.94ms였고, 일반 디코드 구간은 58.51ms와 49.88ms였다. 이 구간에서 복사 횟수와 바이트는 양쪽이 같았다. Sym 4번째 라운드에 두 토큰을 계산하면서 2,349ms, 1,352ms가 걸린 차례가 있어 여러 요청의 최장 대기가 함께 커졌다. 이 두 차례가 없던 나머지 다섯 라운드에서도 차이가 있어 지연의 전부를 설명하지는 못한다.
+Sym lost all six PyTorch comparisons on the last policy. Phase totals (`traffic-phases.csv`) show 20.93 versus 20.94 ms/token on graph-only turns and 58.51 versus 49.88 ms/token on eager-only turns, with equal bytes and copy counts. In Sym's fourth round, two turns each generating two tokens took 2,349 and 1,352 ms, lengthening waits across requests. The other five rounds also showed a gap, so these stalls explain only part of it.
 
-### 캐시 미스와 같은 요청의 KV 재사용
+### Direct prefill on misses and reuse by the same owner
 
-독립적인 추가 6라운드 (`mixedown-results.csv`)를 실행했다. 첫 번째 변경은 4K 캐시 미스 때 빈 고정 버퍼로 직접 프리필해 GPU 임시 KV와 패킹 버퍼를 줄이는 것이다. 두 번째는 각 길이의 버퍼를 마지막으로 사용한 요청을 기억해 같은 요청이 되돌아오면 다시 읽지 않는 것이다. 다른 요청이 덮어쓰면 CPU에서 복원한다. 4→2는 처음 24회 디코드까지 최대 4토큰, 이후에 시작하는 차례는 최대 2토큰이다. 그래프 72개 준비·검증 4.64초는 표 밖이다.
+In six further rounds (`mixedown-results.csv`) we changed two things. First, prefill a 4K miss into the idle fixed buffer to reduce temporary KV and packing. Second, remember the last owner per length. When the same request returns without an intervening overwrite, reuse current KV. Otherwise restore from the CPU. The four-to-two schedule allows four tokens for the first 24 decode positions and two on subsequent turns. Preparing and checking 72 graphs took 4.64 s outside the table.
 
-| 처리 방법 | CPU 복원 차례 | 생략한 복원 | KV 읽기 GiB | GPU 여유 MiB | Sym 토큰/초 | PyTorch 토큰/초 | TTFT p95 ms | ITL p95 ms | 최장 대기 p95 ms |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 4개씩, 미스는 별도 GPU 캐시 | 105 | 0 | 150.6 | 0 | 23.48 | 23.35 | 733 | 932 | 1,302 |
-| 4개씩, 미스를 고정 버퍼에서 계산 | 105 | 0 | 150.6 | 803 | 23.03 | 23.68 | 753 | 1,004 | 1,807 |
-| 4개씩, 고정 버퍼와 KV 재사용 | 93 | 12 | 132.7 | 812 | 23.17 | 23.75 | 754 | 1,007 | 1,555 |
-| 2개씩, 고정 버퍼와 KV 재사용 | 175 | 25 | 249.9 | 890 | 21.03 | 21.67 | 698 | 678 | 1,469 |
-| 4→2, 미스는 별도 GPU 캐시 | 164 | 0 | 238.0 | 0 | 21.21 | 22.27 | 746 | 661 | 1,138 |
-| 4→2, 고정 버퍼와 KV 재사용 | 139 | 25 | 201.7 | 801 | 23.60 | 22.78 | 693 | 658 | 1,472 |
+| Strategy | CPU restore turns | Skipped restores | KV reads GiB | Free GPU MiB | Sym tokens/s | PyTorch tokens/s | TTFT p95 ms | ITL p95 ms | Longest gap p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4, separate GPU cache for misses | 105 | 0 | 150.6 | 0 | 23.48 | 23.35 | 733 | 932 | 1,302 |
+| 4, prefill misses in place | 105 | 0 | 150.6 | 803 | 23.03 | 23.68 | 753 | 1,004 | 1,807 |
+| 4, prefill in place and reuse KV | 93 | 12 | 132.7 | 812 | 23.17 | 23.75 | 754 | 1,007 | 1,555 |
+| 2, prefill in place and reuse KV | 175 | 25 | 249.9 | 890 | 21.03 | 21.67 | 698 | 678 | 1,469 |
+| 4 → 2, separate GPU cache for misses | 164 | 0 | 238.0 | 0 | 21.21 | 22.27 | 746 | 661 | 1,138 |
+| 4 → 2, prefill in place and reuse KV | 139 | 25 | 201.7 | 801 | 23.60 | 22.78 | 693 | 658 | 1,472 |
 
-처리량 이외의 수치는 Sym에서 측정했다. 4토큰 주기에서 미스 프리필을 고정 버퍼 안에서 처리하면 최대 할당이 13,041→12,168MiB로 줄었다. GPU 여유 공간을 확보했지만 같은 4토큰 주기에서 버퍼를 재사용한 효과는 작고 일관되지 않았다.
+Except for the two throughput columns the measurements are for Sym. At four-token turns, prefilling misses in place reduced peak allocation from 13,041 to 12,168 MiB. That recovered headroom, while the throughput effect of reuse at four tokens was small and inconsistent.
 
-4→2 전환은 첫 실험과 이번 실험을 합한 [12라운드](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/cohort-pairs.csv)에서 기존 Sym 경로가 PyTorch보다 11회 느렸다. 처리량 중앙값은 Sym 21.21, PyTorch 22.66토큰/초였다. 반면 고정 4토큰 경로에서는 각각 23.54와 23.35토큰/초였고 Sym이 7회 빨랐다.
+Across [12 combined rounds](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/cohort-pairs.csv), the original four-to-two Sym path lost 11 times to PyTorch. Median throughput was 21.21 versus 22.66 tokens/s. Fixed four-token turns gave 23.54 versus 23.35, with seven Sym wins.
 
-4→2 전환에서 **미스 직접 계산과 KV 재사용을 함께 적용한 Sym은 변경 전보다 6회 모두 빨랐다.** 라운드별 개선 배수 중앙값은 1.090배, 범위는 1.062~1.159배였다. 일반 디코드만 수행한 242토큰에서 KV 복사 호출이 246→196회로 줄었고 호스트에서 본 디코드 비용이 57.04→49.27ms/토큰이 됐다. 같은 두 변경을 적용한 PyTorch보다 Sym이 4회 빨랐다. 요청별 최장 대기 p95가 334ms 늘었으므로 긴 멈춤을 피하는 서비스에는 앞서 측정한 대기 시간 확인 정책도 고려할 만하다. 이를 버퍼 재사용과 결합한 효과는 측정하지 않았다.
+**Under the four-to-two schedule, direct prefill plus owner reuse beat the original Sym policy in all six rounds.** Median paired speedup was 1.090× with a range of 1.062–1.159×. During the 242 eager-only tokens, KV copy calls fell from 246 to 196 and host-observed decode cost fell from 57.04 to 49.27 ms/token. Sym won four comparisons against PyTorch with the same two changes. Longest-gap p95 rose by 334 ms. A service sensitive to pauses could test the wait rule above together with reuse. That combination remains unmeasured.
 
-### Sym에서만 더 든 시간은 얼마인가
+### How much of the overhead belongs to Sym?
 
-[별도 호스트 진단 36회](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis)에서 4→2토큰 전환을 다시 측정했다. 캐시 미스에 별도 GPU 버퍼를 쓰는 기존 경로에서 복사를 324회 제출하는 데 Sym 34.48ms, PyTorch 7.20ms가 들었다. 두 중앙값의 차이는 여섯 요청을 처리하는 약 17초의 0.16%다. GPU 복사 완료 대기와 모델 연산은 별도다. 이 진단에서는 전체 순위가 바뀌어 Sym이 6회 중 4회 빨랐다.
+We repeated the four-to-two schedule in [36 host-instrumented trials](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis). With a separate GPU cache on misses, 324 copy submissions took Sym 34.48 ms and PyTorch 7.20 ms. The difference between medians amounts to about 0.16% of roughly 17 s to serve the six requests. GPU completion waits and model compute are separate. With instrumentation the ranking reversed and Sym won four of six rounds.
 
-복사 함수의 추가 비용은 확인했다. 더 큰 차이는 그래프 범위가 끝난 뒤의 일반 디코드 구간에서 나타났고, 그중 얼마가 Sym에 직접 기인하는지는 확정하기 어려웠다. [구간별 합계](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/host-probe.csv)는 같은 경과 시간 시계로 측정했다. 스레드 CPU 사용 시간은 일부 구간에서 실제 경과 시간보다 길게 집계돼 원인 분석에서 제외했다.
+The extra submission cost was measurable. The larger gap appeared in eager decode after graph coverage ended. We could not attribute all of it to Sym. [Phase aggregates](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/host-probe.csv) use one wall clock. We excluded the thread CPU clock from attribution because it sometimes exceeded elapsed time over the same interval.
 
-## 6. Sym에서 먼저 바꿀 부분
+## 6. Where to focus Sym engineering
 
-### 반복 복원에서 줄일 수 있는 시간
+### Estimate the available savings
 
-토큰 하나의 K/V는 144KiB다. 다시 읽는 레이어가 36개라면 64K의 9GiB를 이 장비에서 관측한 유효 대역폭 약 24GiB/s로 옮기는 데만 약 0.37초가 필요하다. 18개 레이어를 남기면 전송 하한이 약 0.19초로 내려간다. 디코드 모델 커널은 약 35ms다. 선읽기로 일부를 가리더라도 남는 전송 시간이 크다. 실제 전송 추적 (`trace64-phases.csv`)이 이 계산과 일치한다.
+Each token carries 144 KiB of K/V. Reading all 36 layers of a 64K cache transfers 9 GiB. At roughly 24 GiB/s on this machine, that alone takes about 0.37 s. Keeping 18 layers resident lowers this transfer estimate to about 0.19 s. Model kernels take about 35 ms. Even with prefetch, much of the transfer remains exposed. The 64K trace (`trace64-phases.csv`) agrees with that calculation.
 
-한 번 복원해 여러 토큰을 처리하면 토큰당 평균 전송량도 줄어든다. 16K 한 요청당 약 2.25GiB를 전부 올리면 90–100ms가 걸린다. 4개씩 생성하면 전송 시간만 토큰당 약 23–25ms에 해당한다. 한 요청이 이 시간을 계산에 쓰는 동안 다음 요청의 KV를 미리 올릴 수 있다. 이 계산은 전송량만 본 근삿값이다. 첫 순회, 질문별 변경분, CPU 제출, 메모리 경쟁, 전환에 따른 대기는 따로 측정해야 한다.
+A restore shared by several output tokens reduces average bytes per token. A full 16K request transfers about 2.25 GiB in 90–100 ms. Four tokens amortize that to roughly 23–25 ms/token before overlap. While one request computes, the next can prefetch its KV. This is a transfer-only estimate. The first pass, private changes, CPU submission, memory contention and scheduling waits require separate measurements.
 
-### 적용 순서
+### Implementation order
 
-1. **변경분만 CPU에 쓰고, 복원할 레이어를 먼저 줄인다.** 긴 공통 접두사와 요청별 변경분을 나눈다. 접두사는 한 번만 보존하고 마지막 출력 뒤에는 재개할 요청만 저장한다. 8K에서 요청당 쓰기가 18,520.88→6.61MiB로 줄었다. 모델·어댑터·위치·토큰열·권한이 일치하는 입력은 공통 접두사를 한 벌만 둔다. 서로 다른 질문의 변경분은 분리한다.
-2. **메모리 한도를 먼저 정하고 남은 공간에 레이어를 분산한다.** 모델, KV뿐 아니라 연산용 임시 텐서, 선읽기 버퍼, 그래프와 외부 점유를 포함한다. 이 장비에서 매 토큰 전환의 초기 후보는 16K 네 요청에 22개씩, 32K 두 요청과 64K 한 요청에 18개씩이다. 종료한 요청이 있으면 다음 정상 복원 때 나머지 레이어를 유지한다. 24개 상주의 높은 처리량과 0MiB의 여유를 함께 고려해야 한다. 다른 장비에서는 상주 개수를 다시 정한다.
-3. **Sym에 고정 주소 복원과 안전한 재사용 시점을 제공한다.** [실험 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)처럼 `restore_packed_wire(..., out=...)`를 선택적으로 제공하고, 지정하지 않은 경로의 새 출력 보장을 유지한다. 대상의 장치·크기·형식·연속성뿐 아니라 이전 사용자의 연산과 저장 완료를 확인해야 한다. 호출자가 버퍼 사용권을 반환할 때 완료 이벤트를 기록하고 다음 전송 스트림에서 그 이벤트를 기다리는 방식이 후속 구현 후보다. 취소, 실패, 동시 접근과 여러 스트림에서의 재사용은 이번 단일 작업자 실험의 검증 범위 밖이다.
-4. **작은 복사의 제출 비용을 줄인다.** [8K 단일 블록 측정](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/launch.csv)에서 Sym과 PyTorch의 제출 중앙값은 203.60μs와 44.50μs였다. 실제 완료까지는 46.14ms와 46.00ms였다. Sym에서 반복되는 형상·고정 메모리·범위 검증과 완료 추적 비용이 있다. 자주 쓰는 형식을 등록할 때 검사하고 매번 소유권과 유효 기간을 확인하는 방식은 아직 측정하지 않았다. 인접 레이어의 묶음 제출은 실험에서 호스트 호출 시간을 줄였지만 모델과 겹치는 시간이 바뀌어 전체 처리량 개선이 일정하지 않았다.
-5. **그래프에 쓸 주소 수와 길이 수를 함께 제한한다.** 실제 길이가 반복될 때만 캡처하고 준비 시간을 회수할 만큼 재생했는지 기록한다. 16K 네 요청은 4개씩을 시작점으로 삼고, 처리량이 더 중요하다면 6개씩도 비교한다. 자주 쓰는 길이는 한 주소에 그래프를 모으고 다른 주소에서 선읽기하는 방식이 효과적이었다. 입력이 다양할 때는 그래프를 놓친 차례의 일반 실행 비용까지 확인한다.
-6. **신규 요청과 이미 응답 중인 요청을 따로 감시한다.** TTFT, 두 번째 토큰까지의 간격, ITL과 요청별 최장 간격을 함께 기록한다. 신규 요청만 우선하면 이미 응답 중인 요청이 두 번의 캐시 미스를 모두 기다릴 수 있다. 이 부하에서는 오래 대기한 요청에 한 차례를 돌려주는 방식이 효과적이었다. 긴 캐시 미스를 여러 프리필 구간으로 나누는 방법은 다음 실험 후보다. 어텐션 마스크, 수치 일치와 처리량을 함께 확인해야 한다.
+1. **Write only changes and avoid rereading layers.** Separate immutable prefixes from each request's changes. Preserve the prefix once and skip the last write when a request will never resume. At 8K, writeback fell from 18,520.88 to 6.61 MiB/request. Share a prefix only with matching model, adapter, positions, tokens and access rights. Keep each question's changes private.
+2. **Budget memory before distributing resident layers.** Account for weights, KV, workspaces, prefetch buffers, graphs and other GPU users. For per-token switches, start with 22 layers per request at 16K × 4 or 18 at 32K × 2 and 64K × 1 on this device. Promote on the next normal restore after capacity opens. Check the zero-headroom results for 24 layers. Recalculate capacity on other hardware.
+3. **Support caller-owned destinations with a safe handoff.** An optional `restore_packed_wire(..., out=...)` like the [prototype](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch) should preserve fresh output by default. Check device, size, dtype and contiguity. Also ensure the previous owner's computation and export have finished. A candidate API would record an event when the caller relinquishes a buffer and wait on the next transfer stream. This single-worker test did not establish safety under cancellation, failure, concurrent ownership or multi-stream reuse.
+4. **Lower small-copy submission costs.** For an [8K packed block](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/launch.csv), median submission took Sym 203.60 μs and PyTorch 44.50 μs. Completion took 46.14 and 46.00 ms. Test moving stable shape, pinning and range checks to registration, then validating live ownership and lifetime per use. Grouping layers lowered host time in this study, but changed overlap with model execution and gave inconsistent throughput.
+5. **Limit graph addresses and length variants.** Capture recurring shapes and count replays against setup cost. For four 16K requests start at four tokens per turn, then compare six when throughput takes priority. Covering more positions on one address while prefetching to another worked well for repeated lengths. For varied traffic include the eager fallback after coverage ends.
+6. **Monitor both new and active requests.** Track TTFT, first-to-second delay, ITL and maximum gap per request. First-token priority alone can leave an existing response waiting behind two misses. Letting the longest-waiting decode take a turn helped on this workload. A further experiment could chunk cold prefill, checking masks, numerical equivalence and throughput.
 
-### 적용 범위
+[Where Sym can help](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Strategy) separates automatic grouping from the benefits of residency, scheduling and direct placement. It also reports matched measurements against already packed PyTorch inputs.
 
-여기서 검증한 결과는 로컬 모델과 실제 CPU↔GPU KV 전송을 사용한 벤치마크의 수치다. 접두사 데이터는 길이에 맞춰 구성했으며 도착 시각은 정해 둔 부하 패턴이다. 실제 서빙에서의 도착률 분포, 처리량 포화점, 장시간 파편화와 요청 취소는 별도 평가가 필요하다. 64K의 MLP 임시 텐서 변경은 추론용 PyTorch 코드다. 이 측정으로 Sym 전용 커널의 속도, 답변 품질, 다른 모델이나 GPU에서의 우위를 주장할 수 없다.
+### Limits
 
-이 실험은 #307의 원본과 구분해 보관했다. [실행 목록](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/runs.json), [방법](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods), [재현과 제외 기준](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction), [구현별 동작](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations)에서 범위를 확인할 수 있다.
+These results use a local model, real CPU↔GPU transfers, constructed prefix lengths and scheduled arrivals. Production arrival distributions, saturation, long-run fragmentation and cancellation require separate evaluation. The 64K MLP change is inference-only PyTorch code. The results do not establish a Sym-specific kernel advantage, answer quality, or a lead on other models or GPUs.
+
+This study is separate from the code in #307. See the [run inventory](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/runs.json), [methods](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods), [reproduction and exclusions](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction) and [policy definitions](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations).

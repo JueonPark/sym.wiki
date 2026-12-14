@@ -20,7 +20,7 @@ downloads every archive piece. New packages explicitly pin any shared dependenci
 | [Issue 268: bounded GPU-region replay](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-268) | `replay-issue268-2026-11-08-v1` | 178.8 MB | 6 |
 | [Issue 269: consumer-aware KV layout elimination](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-269) | `consumer-layout-issue269-2026-11-09-v1` | 217.2 MB | 7 |
 | [Issue 274: matched application evaluation](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-274) | `evaluation-issue274-2026-11-28-v1` | 3.1 MB | 1 |
-| [Issue 302 — Qwen3-4B repeated KV restore and multi-request serving](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302) | `qwen-serving-issue302-2026-12-14-v1` | 58.3 MB | 2 |
+| [Issue 302 — Qwen3-4B KV offload and serving, English edition](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302) | `qwen-serving-issue302-2026-12-14-v2` | 58.3 MB | 2 |
 
 Each package page provides a standard-library download command, per-piece and full
 archive SHA-256 checks, original-file verification and reproduction instructions.

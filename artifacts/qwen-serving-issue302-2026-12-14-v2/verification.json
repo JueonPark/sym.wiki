@@ -1,0 +1,198 @@
+{
+  "artifact_id": "qwen-serving-issue302-2026-12-14-v2",
+  "wiki_publication_commit": "38d274dc7aed0a3d72c7fcb0f988b0fc9e0d255f",
+  "source_commit": "8811b1583ad9ac1dbbeb374a819bf32f129673c3",
+  "verified_on_utc": "2026-12-14",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/manifest.json",
+  "download": "Anonymous HTTPS with the Sym Wiki download helper",
+  "helper_sha256": "f8475b9b97513a113037a95a9d508787e74302c93a23fb9489ad735f4c7aabe2",
+  "archive_sha256": "6ba08478bc4b7d4e720e280074d89e4f3848d67148ec3564cb71053cc0090c6f",
+  "archive_bytes": 58334576,
+  "parts_verified": 2,
+  "files_verified": 347,
+  "additional_inventory": "qwen-serving/SHA256SUMS",
+  "all_checksums_match_after_reanalysis": true,
+  "cpu_environment": {
+    "python": "3.10.12",
+    "sqlite": "3.37.2",
+    "modules": "standard library only"
+  },
+  "replay_scope": "Saved data, no new GPU execution",
+  "source_comparison": {
+    "unaltered_jsonl_files": 87,
+    "unaltered_csv_files": 103,
+    "logs_with_paths_normalized": 12,
+    "private_data_excluded": "Original Nsight captures and unfiltered exports including host environment and device metadata",
+    "language": "English",
+    "unchanged_prototype_patch": true,
+    "unchanged_v1_event_databases": 11,
+    "unchanged_v1_original_csv_files": 103,
+    "compared_numeric_cells": {
+      "report": 415,
+      "diagnosis": 248,
+      "appendix": 8847
+    }
+  },
+  "observations": {
+    "uninstrumented_serving_trials": 2884,
+    "uninstrumented_output_tokens": 298040,
+    "profiled_host_trials": 36,
+    "profiled_host_output_tokens": 14148,
+    "prefill_restore_export_records": 2120,
+    "nsight_sqlite_projections": 11,
+    "validated_report_table_numbers": 448,
+    "local_references_checked": 193,
+    "policy_comparisons": 176,
+    "graph_cost_comparisons": 34,
+    "paired_repeats_rows": 96,
+    "traffic_phase_records": 2136,
+    "replay_commands_listed": 87,
+    "paired_launch_comparisons": 32,
+    "derived_csv_files": 1
+  },
+  "selected_file_sha256": {
+    "SHA256SUMS": "90ae6281bfb4929fcb8eb6233a4506124543fa360db75100bdc0777c6711a99a",
+    "REPORT.md": "4c30fac111c806c30fae51093c901965bc88ea4228963425339bf3f3b156dd35",
+    "TABLES.md": "79945f7f1d4e837e2ad528b40c7ef0950f13fec9d7ed2d7fd0320b4b3482f8a0",
+    "prefill.csv": "52f37f5e6f9a068d28668c38355a0d9b90cac336e4d04e2bb106cda4df4376e5",
+    "serving.csv": "f4f8ca89163c2e3560383dcc7b6f9186c535623e445afeda0b684d34a2a3ef6e",
+    "trials.csv": "1c6be04a08a3bad188203f67fa9bb6de002dde6d2981adb5491cab61b0bbf29a",
+    "effects.csv": "d387979d0539a50c5e17bd911d9a760404f9817218bf53245e3b2f09995ebbf5",
+    "cohort-pairs.csv": "b497863d49b2ec848bcb504ba71b5bc207e22c4b828bc5fd3653aa3dc7788066",
+    "graph-costs.csv": "74c3e2b9b11e49f3ba1b4c1c40b14a11fe32080e3827328e8abe596f117f8da5",
+    "host-probe.csv": "99a7d6f88c8be0572a4d1e9007c0de64941482125294a241b02b653e0a003712",
+    "traffic-phases.csv": "2bb05e6611314ee554b0a90fe04b200ac6c70b9f5acfb77cf87ec29f34431055",
+    "explore.html": "1706a910d6d9e2d12b03ee063d3f4f7a1940f21ef03446ec86acb4a1e2c4001e",
+    "slot_restore.patch": "6916d88f3ddcc9af52c33718ce28abe9a708550350955c0e37b21e1258532c4b",
+    "runs.json": "d97b175356bd4e617d4f23038e7344ca14dedb97f215bb9d125deaf8aac549e9",
+    "STRATEGY.md": "031d69a24501a232d06a95cf2228c6db77b23cecceb2b0589b4a301462ff5551",
+    "opportunities.csv": "7dd28e564b6c8875682f20e76f4038f7fc965577b88f51e59d7ab714890bb38a",
+    "opportunities.py": "bfe786b1d9efde7daba6f051c7b28c442ee367efeb590604421017a8b448d71d",
+    "DIAGNOSIS.md": "28d854a7f9574570b133433b3605063360ffdb2a60c54ea16d50748530ffaac4",
+    "METHODS.md": "014fc7f1dafddd8fc6e6db0892b2e83461b8ac5f1db3ad43cf02f3e332d2751c",
+    "REPLAY.md": "7fe4f4296d2ea1b7e84150ebe3d108300a56a6f1ed9649aefd7f01ad463d000e",
+    "IMPLEMENTATIONS.md": "6752f9c93c83a23fcb98e8315bcfe63ee4c1de23d7f9a81a8c3a7b44e5da0ae9"
+  },
+  "trace_rows": {
+    "runs/boundary16.sqlite": {
+      "NVTX_EVENTS": 3273,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 93140,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 91338,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 126,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 42,
+      "StringIds": 34
+    },
+    "runs/boundary16r.sqlite": {
+      "NVTX_EVENTS": 3273,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 93138,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 91338,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 126,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 42,
+      "StringIds": 34
+    },
+    "runs/gap16.sqlite": {
+      "NVTX_EVENTS": 3440,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 179606,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 173740,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 3124,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 84,
+      "StringIds": 34
+    },
+    "runs/grouptrace8.sqlite": {
+      "NVTX_EVENTS": 7583,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 322157,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 263698,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 11872,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 126,
+      "StringIds": 38
+    },
+    "runs/pretrace16.sqlite": {
+      "NVTX_EVENTS": 325,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 16504,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 13835,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 163,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 5,
+      "StringIds": 44
+    },
+    "runs/pretrace8.sqlite": {
+      "NVTX_EVENTS": 325,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 16491,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 13835,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 163,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 5,
+      "StringIds": 44
+    },
+    "runs/trace64.sqlite": {
+      "NVTX_EVENTS": 3417,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 144278,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 118486,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 4738,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 56,
+      "StringIds": 36
+    },
+    "runs/trace8.sqlite": {
+      "NVTX_EVENTS": 3653,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 158316,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 148604,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 2402,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 70,
+      "StringIds": 35
+    },
+    "runs/tracebatch16.sqlite": {
+      "NVTX_EVENTS": 5600,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 278357,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 221144,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 1652,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 104,
+      "StringIds": 35
+    },
+    "runs/traceslot16.sqlite": {
+      "NVTX_EVENTS": 2276,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 90765,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 426288,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 16408,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 208,
+      "StringIds": 37
+    },
+    "runs/traceslot8.sqlite": {
+      "NVTX_EVENTS": 2276,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 90413,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 425936,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 16408,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 208,
+      "StringIds": 37
+    }
+  },
+  "documented_commands": [
+    "set -eu",
+    "curl -fsSL https://raw.githubusercontent.com/wiki/JueonPark/sym/scripts/fetch_artifact.py -o fetch_artifact.py",
+    "printf '%s  %s\\n' f8475b9b97513a113037a95a9d508787e74302c93a23fb9489ad735f4c7aabe2 fetch_artifact.py | sha256sum -c -",
+    "python3 -B -S fetch_artifact.py https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/manifest.json --output .",
+    "printf '%s  %s\\n' 6ba08478bc4b7d4e720e280074d89e4f3848d67148ec3564cb71053cc0090c6f sym-issue302-2026-12-14-v2.tar.gz | sha256sum -c -",
+    "tar -xzf sym-issue302-2026-12-14-v2.tar.gz",
+    "cd qwen-serving",
+    "sha256sum -c SHA256SUMS",
+    "python3 -X utf8 -B -S verify.py --traces",
+    "python3 -X utf8 -B -S summarize.py",
+    "python3 -X utf8 -B -S traffic_analysis.py $(cat traffic-cases.txt)",
+    "python3 -X utf8 -B -S effects.py",
+    "python3 -X utf8 -B -S opportunities.py",
+    "python3 -X utf8 -B -S appendix.py",
+    "python3 -X utf8 -B -S explore.py",
+    "python3 -X utf8 -B -S verify.py"
+  ],
+  "offline_explorer_check": {
+    "browser": "Headless Chromium",
+    "widths_css_px": [
+      320,
+      390,
+      768,
+      1152
+    ],
+    "cases": 63,
+    "policies": 266,
+    "metric_selections_per_width": 856,
+    "backend_cells_checked_per_width": 7224,
+    "tested_sha256": "1706a910d6d9e2d12b03ee063d3f4f7a1940f21ef03446ec86acb4a1e2c4001e"
+  }
+}

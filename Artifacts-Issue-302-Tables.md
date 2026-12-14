@@ -1,18 +1,18 @@
-# 전체 측정표
+# Complete measurement tables
 
-[자료 다운로드](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302) · [분석 보고서](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Results) · [GPU·CPU 진단](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis) · [측정 방법](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) · [구현](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations) · [재현](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction)
+[Downloads](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302) · [Full report](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Results) · [Optimization priorities](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Strategy) · [GPU and CPU profiles](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis) · [Methods](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) · [Implementation](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations) · [Replay](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction)
 
-아래 파일 경로는 압축을 푼 `qwen-serving/` 기준이다. [전체 자료와 해시 검증 방법](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302)을 함께 제공한다.
+File paths refer to `qwen-serving/` inside the [English archive](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302).
 
-각 수치는 독립된 실행에서 관측했다. p50 / p95로 표시한 열 외에는 중앙값을 사용한다. 메모리는 최대 할당량이고, 전송량은 실제 복사한 KV만 포함한다. [실험 설계](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods)와 [경로 정의](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations)에 측정 방법을 정리했다.
+These tables group measurements by run. Values are medians unless the column reports p50 / p95, a peak, an extreme or a count. Transfer volumes include KV copies only. See the [study design](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) and [policy definitions](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations).
 
-## 단일 요청 프리필과 캐시 이동
+## Single-request prefill and cache transfers
 
-복원과 추가 32토큰 처리 시간은 각각 동기화한 별도 실험이다. 적중 TTFT는 두 구간 사이의 동기화 없이 한 번에 측정했다. 전체 프리필의 CPU 저장 경로는 최종 전송 완료까지 측정했다. 시간 단위는 ms다.
+Restore and the subsequent 32-token suffix were timed with separate fences in the stage experiment. Hit TTFT covers both stages without a fence between them. Cold prefill with CPU export includes completion of the final transfer. Times are in ms.
 
-`pref16`, `pref32`는 전체 프리필 경로들이 GPU 메모리 풀을 공유한다. `clean16`, `clean32`, `pref64`, `compact64`, `memory64`에서는 전체 프리필 경로를 바꾸기 전에 유휴 메모리를 반환하고 경로별로 워밍업한다. `pref-16`은 별도 4문서 실험이다.
+The cold paths in `pref16` and `pref32` shared a GPU memory pool. The harness released idle memory and warmed each path separately in `clean16`, `clean32`, `pref64`, `compact64` and `memory64`. The separate `pref-16` experiment used four documents.
 
-| 실행 / 경로 | 범위 | 횟수 | p50 / p95 | 추가 32토큰 p50 / p95 | 피크 MiB |
+| Run / path | Scope | Trials | p50 / p95 | 32-token suffix p50 / p95 | Peak MiB |
 |:---|---:|---:|---:|---:|---:|
 | pref-4 / `cold` | prefill | 20 | 554.23 / 556.56 | — | 8,629 |
 | pref-4 / `prefix` | prefill | 20 | 546.40 / 548.99 | — | 8,621 |
@@ -156,13 +156,13 @@
 | memory64 / `torch_overlap` | cold_long | 6 | 40,953.86 / 41,156.21 | — | 13,210 |
 | memory64 / `torch_serial` | isolated_hit | 10 | 675.94 / 772.41 | — | 9,027 |
 
-## GPU 복사 호출 비용
+## Cost of submitting a GPU copy
 
-8K 접두사에서 추출한 실제 KV를 매 복사 전후에 동기화했다. 각 경로에서 크기별 40회 측정했다. 제출은 호스트의 반환까지, 완료는 GPU 동기화까지다. 두 시간의 단위가 다르다.
+Each copy used actual KV from an 8K prefix with synchronization before and after. Each path ran 40 times per size. Submission ends at host return. Completion includes GPU synchronization. The units differ.
 
-`torch_out`은 기존 출력 버퍼에 복사한다. `torch_pack`과 `sym_pack`은 입력 하나당 새 GPU 버퍼를 만든다. `torch_list`는 텐서별로 복사한다. `sym_list`는 인접한 여러 CPU 뷰를 확인하고 한 번에 전송한다.
+`torch_out` copies into an existing output. `torch_pack` and `sym_pack` allocate a new GPU buffer per input. `torch_list` copies each tensor separately. `sym_list` validates adjacent CPU views and submits one transfer.
 
-| 경로 | MiB | 복사 수 | 제출 μs p50 / p95 | 완료 ms p50 / p95 |
+| Path | MiB | Copies | Submit μs p50 / p95 | Complete ms p50 / p95 |
 |:---|---:|---:|---:|---:|
 | `torch_out` | 0.141 | 1 | 23.4 / 28.6 | 0.043 / 0.091 |
 | `torch_pack` | 0.141 | 1 | 17.8 / 34.2 | 0.040 / 0.096 |
@@ -185,17 +185,17 @@
 | `sym_list` | 1,152.000 | 1 | 367.3 / 501.6 | 46.290 / 46.483 |
 | `torch_list` | 1,152.000 | 72 | 596.1 / 909.2 | 46.128 / 46.186 |
 
-## 동시 요청
+## Concurrent requests
 
-처리량에는 첫 토큰이 포함된다. 디코드 비용은 첫 순회 이후 전체 디코드 시간을 전체 디코드 토큰 수로 나눈 값이다. 그 외 시간은 요청별로 측정했다. ITL은 연속 토큰 사이의 간격이고, 최장은 요청마다 가장 긴 ITL의 p95다. 모든 시간은 ms다.
+Throughput includes the first token. Decode cost divides elapsed time after the first pass by the total decode token count. Other times are per request. ITL is the interval between consecutive tokens. Longest gap is the p95 of per-request maxima. Times are in ms.
 
-복원과 CPU↔GPU 전송량은 요청당 수치다. 복원은 차례 수이며 한 차례에 여러 번 복사할 수 있다. 네이티브 메모리는 해당 실행 후 남은 전송 컨텍스트의 값이다. 같은 프로세스의 다음 측정에서도 재사용될 수 있다.
+Restores and CPU↔GPU traffic are per request here. Restores count turns, each of which can issue several copies. Native memory is retained by the transfer context after the run and may be reused within the process.
 
-### 8K · 4요청 · 단계별 비교
+### 8K · 4 requests · incremental changes
 
-service8 원자료 (`runs/service8.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+service8 raw data (`runs/service8.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_bind` | 1 | 7.40 | 133.68 | 339.3 / 583.2 | 544.9 / 628.3 | 680.6 | 9,106.1 / 9,523.8 |
 | `sym_bind` | 1 | 7.29 | 135.83 | 332.5 / 572.8 | 546.8 / 612.6 | 644.6 | 9,174.2 / 9,392.9 |
@@ -210,7 +210,7 @@ service8 원자료 (`runs/service8.jsonl`) · 4개 요청 · 배치 1 · 요청�
 | `torch_slab` | 1 | 12.18 | 81.14 | 245.8 / 390.5 | 322.6 / 392.5 | 466.1 | 5,510.3 / 5,912.3 |
 | `sym_slab` | 1 | 11.57 | 85.65 | 248.2 / 406.9 | 329.4 / 401.0 | 423.3 | 5,697.4 / 5,916.5 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_bind` | 17 | 19,672.88 | 18,520.88 | 1,157.55 | 10,141 | 12,510 | 0 |
 | `sym_bind` | 17 | 19,672.88 | 18,520.88 | 1,157.55 | 10,141 | 12,510 | 0 |
@@ -225,22 +225,22 @@ service8 원자료 (`runs/service8.jsonl`) · 4개 요청 · 배치 1 · 요청�
 | `torch_slab` | 17 | 19,787.62 | 6.61 | 1,164.30 | 9,024 | 9,042 | 0 |
 | `sym_slab` | 17 | 19,787.62 | 6.61 | 1,164.30 | 9,024 | 9,042 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 뷰 직접 연결 · q1 | 3 / 6 | 0.997 | 0.969 | 1.068 |
-| 변경분만 저장 · q1 | 4 / 6 | 1.012 | 0.931 | 1.098 |
-| 전체 복원과 저장 · q1 | 2 / 6 | 0.975 | 0.943 | 1.027 |
-| 한 번 복원 후 GPU 상주 · q1 | 4 / 6 | 1.028 | 0.803 | 1.116 |
-| 고정 버퍼와 선읽기 · q1 | 3 / 6 | 1.032 | 0.910 | 1.231 |
-| 고정 버퍼와 변경분 저장 · q1 | 1 / 6 | 0.970 | 0.937 | 1.124 |
+| Bind views directly · q1 | 3 / 6 | 0.997 | 0.969 | 1.068 |
+| Save changed rows only · q1 | 4 / 6 | 1.012 | 0.931 | 1.098 |
+| Full restore and writeback · q1 | 2 / 6 | 0.975 | 0.943 | 1.027 |
+| Restore once and keep on GPU · q1 | 4 / 6 | 1.028 | 0.803 | 1.116 |
+| Fixed capacity and prefetch · q1 | 3 / 6 | 1.032 | 0.910 | 1.231 |
+| Fixed capacity and incremental writes · q1 | 1 / 6 | 0.970 | 0.937 | 1.124 |
 
-### 16K · 2요청 · 단계별 비교
+### 16K · 2 requests · incremental changes
 
-service16 원자료 (`runs/service16.jsonl`) · 2개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+service16 raw data (`runs/service16.jsonl`) · 2 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_bind` | 1 | 3.30 | 304.03 | 320.7 / 466.7 | 487.0 / 955.4 | 1,106.1 | 10,257.0 / 10,655.4 |
 | `sym_bind` | 1 | 3.28 | 306.46 | 322.3 / 471.6 | 488.5 / 956.2 | 1,060.2 | 10,191.8 / 10,592.2 |
@@ -255,7 +255,7 @@ service16 원자료 (`runs/service16.jsonl`) · 2개 요청 · 배치 1 · 요�
 | `torch_slab` | 1 | 7.86 | 124.64 | 250.9 / 337.4 | 245.6 / 299.5 | 324.3 | 4,255.3 / 4,710.8 |
 | `sym_slab` | 1 | 7.76 | 126.49 | 252.2 / 342.0 | 247.0 / 299.8 | 320.0 | 4,329.0 / 4,485.7 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_bind` | 17 | 39,256.88 | 36,952.88 | 2,309.55 | 12,543 | 17,214 | 0 |
 | `sym_bind` | 17 | 39,256.88 | 36,952.88 | 2,309.55 | 12,543 | 17,214 | 0 |
@@ -270,22 +270,22 @@ service16 원자료 (`runs/service16.jsonl`) · 2개 요청 · 배치 1 · 요�
 | `torch_slab` | 17 | 39,371.62 | 6.61 | 2,316.30 | 10,304 | 10,322 | 0 |
 | `sym_slab` | 17 | 39,371.62 | 6.61 | 2,316.30 | 10,304 | 10,322 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 뷰 직접 연결 · q1 | 4 / 6 | 1.003 | 0.969 | 1.024 |
-| 변경분만 저장 · q1 | 4 / 6 | 1.006 | 0.964 | 1.046 |
-| 전체 복원과 저장 · q1 | 5 / 6 | 1.014 | 0.991 | 1.114 |
-| 한 번 복원 후 GPU 상주 · q1 | 1 / 6 | 0.794 | 0.744 | 1.103 |
-| 고정 버퍼와 선읽기 · q1 | 4 / 6 | 1.001 | 0.969 | 1.026 |
-| 고정 버퍼와 변경분 저장 · q1 | 2 / 6 | 0.987 | 0.947 | 1.081 |
+| Bind views directly · q1 | 4 / 6 | 1.003 | 0.969 | 1.024 |
+| Save changed rows only · q1 | 4 / 6 | 1.006 | 0.964 | 1.046 |
+| Full restore and writeback · q1 | 5 / 6 | 1.014 | 0.991 | 1.114 |
+| Restore once and keep on GPU · q1 | 1 / 6 | 0.794 | 0.744 | 1.103 |
+| Fixed capacity and prefetch · q1 | 4 / 6 | 1.001 | 0.969 | 1.026 |
+| Fixed capacity and incremental writes · q1 | 2 / 6 | 0.987 | 0.947 | 1.081 |
 
-### 16K · 할당 크기 조정
+### 16K · allocation rounding
 
-alloc16 원자료 (`runs/alloc16.jsonl`) · 2개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+alloc16 raw data (`runs/alloc16.jsonl`) · 2 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_full` | 1 | 4.14 | 238.06 | 328.1 / 488.9 | 483.8 / 534.9 | 569.2 | 8,171.6 / 8,472.8 |
 | `sym_full` | 1 | 4.07 | 243.55 | 317.9 / 490.6 | 489.6 / 541.4 | 563.9 | 8,292.3 / 8,486.3 |
@@ -294,7 +294,7 @@ alloc16 원자료 (`runs/alloc16.jsonl`) · 2개 요청 · 배치 1 · 요청당
 | `torch_slab` | 1 | 7.85 | 124.91 | 245.2 / 336.5 | 240.2 / 296.2 | 322.9 | 4,256.3 / 4,534.7 |
 | `sym_slab` | 1 | 7.53 | 130.58 | 251.2 / 343.5 | 254.0 / 308.6 | 327.3 | 4,395.7 / 4,576.5 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_full` | 17 | 39,256.88 | 36,952.88 | 2,309.55 | 12,413 | 15,086 | 0 |
 | `sym_full` | 17 | 39,256.88 | 36,952.88 | 2,309.55 | 12,413 | 15,086 | 0 |
@@ -303,19 +303,19 @@ alloc16 원자료 (`runs/alloc16.jsonl`) · 2개 요청 · 배치 1 · 요청당
 | `torch_slab` | 17 | 39,371.62 | 6.61 | 2,316.30 | 10,335 | 10,348 | 0 |
 | `sym_slab` | 17 | 39,371.62 | 6.61 | 2,316.30 | 10,335 | 10,348 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 전체 복원과 저장 · q1 | 2 / 6 | 0.971 | 0.952 | 1.038 |
-| 고정 버퍼 GPU 상주 · q1 | 3 / 6 | 0.988 | 0.806 | 1.518 |
-| 고정 버퍼와 변경분 저장 · q1 | 1 / 6 | 0.980 | 0.863 | 1.021 |
+| Full restore and writeback · q1 | 2 / 6 | 0.971 | 0.952 | 1.038 |
+| Keep fixed buffer on GPU · q1 | 3 / 6 | 0.988 | 0.806 | 1.518 |
+| Fixed capacity and incremental writes · q1 | 1 / 6 | 0.980 | 0.863 | 1.021 |
 
-### 4K · 4요청 · 단계별 비교
+### 4K · 4 requests · incremental changes
 
-repeat4 원자료 (`runs/repeat4.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+repeat4 raw data (`runs/repeat4.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_bind` | 1 | 12.18 | 81.44 | 223.7 / 370.1 | 327.3 / 406.9 | 456.7 | 5,512.9 / 5,841.6 |
 | `sym_bind` | 1 | 12.11 | 81.00 | 234.3 / 407.4 | 329.0 / 390.9 | 429.1 | 5,512.6 / 5,924.3 |
@@ -330,7 +330,7 @@ repeat4 원자료 (`runs/repeat4.jsonl`) · 4개 요청 · 배치 1 · 요청당
 | `torch_slab` | 1 | 17.58 | 56.34 | 181.3 / 312.2 | 223.8 / 311.8 | 355.9 | 3,822.8 / 4,180.4 |
 | `sym_slab` | 1 | 16.86 | 58.37 | 181.0 / 280.5 | 224.3 / 331.3 | 365.3 | 3,946.6 / 4,173.3 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_bind` | 17 | 9,880.88 | 9,304.88 | 581.55 | 8,941 | 10,158 | 0 |
 | `sym_bind` | 17 | 9,880.88 | 9,304.88 | 581.55 | 8,941 | 10,158 | 0 |
@@ -345,47 +345,47 @@ repeat4 원자료 (`runs/repeat4.jsonl`) · 4개 요청 · 배치 1 · 요청당
 | `torch_slab` | 17 | 9,995.62 | 6.61 | 588.30 | 8,383 | 8,402 | 0 |
 | `sym_slab` | 17 | 9,995.62 | 6.61 | 588.30 | 8,383 | 8,402 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 뷰 직접 연결 · q1 | 2 / 6 | 0.993 | 0.935 | 1.042 |
-| 변경분만 저장 · q1 | 3 / 6 | 0.974 | 0.898 | 1.131 |
-| 전체 복원과 저장 · q1 | 5 / 6 | 1.037 | 0.877 | 1.122 |
-| 한 번 복원 후 GPU 상주 · q1 | 4 / 6 | 1.074 | 0.645 | 1.464 |
-| 고정 버퍼와 선읽기 · q1 | 2 / 6 | 0.926 | 0.842 | 1.159 |
-| 고정 버퍼와 변경분 저장 · q1 | 3 / 6 | 1.005 | 0.889 | 1.059 |
+| Bind views directly · q1 | 2 / 6 | 0.993 | 0.935 | 1.042 |
+| Save changed rows only · q1 | 3 / 6 | 0.974 | 0.898 | 1.131 |
+| Full restore and writeback · q1 | 5 / 6 | 1.037 | 0.877 | 1.122 |
+| Restore once and keep on GPU · q1 | 4 / 6 | 1.074 | 0.645 | 1.464 |
+| Fixed capacity and prefetch · q1 | 2 / 6 | 0.926 | 0.842 | 1.159 |
+| Fixed capacity and incremental writes · q1 | 3 / 6 | 1.005 | 0.889 | 1.059 |
 
-### 16K · GPU 상주 방식 비교
+### 16K · GPU residency policies
 
-resident16 원자료 (`runs/resident16.jsonl`) · 2개 요청 · 배치 1 · 요청당 17토큰 · 12라운드
+resident16 raw data (`runs/resident16.jsonl`) · 2 requests · batch size 1 · output of 17 tokens per request · 12 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_once` | 1 | 18.72 | 44.70 | 288.4 / 386.6 | 80.2 / 206.8 | 277.1 | 1,791.6 / 2,203.8 |
 | `sym_once` | 1 | 16.90 | 50.92 | 289.2 / 386.3 | 86.5 / 217.2 | 297.0 | 1,997.0 / 2,395.8 |
 | `torch_reuse` | 1 | 19.15 | 45.03 | 251.5 / 338.4 | 80.2 / 195.2 | 239.9 | 1,761.9 / 2,403.3 |
 | `sym_reuse` | 1 | 20.42 | 41.60 | 251.8 / 337.0 | 57.8 / 194.2 | 274.3 | 1,633.8 / 1,968.1 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_once` | 1 | 2,304.00 | 0.00 | 0.00 | 14,651 | 15,052 | 0 |
 | `sym_once` | 1 | 2,304.00 | 0.00 | 0.00 | 14,651 | 15,052 | 0 |
 | `torch_reuse` | 1 | 2,310.75 | 0.00 | 0.00 | 12,615 | 12,634 | 0 |
 | `sym_reuse` | 1 | 2,310.75 | 0.00 | 0.00 | 12,615 | 12,634 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 한 번 복원 후 GPU 상주 · q1 | 5 / 12 | 0.954 | 0.718 | 1.128 |
-| 고정 버퍼 GPU 상주 · q1 | 8 / 12 | 1.116 | 0.779 | 1.414 |
+| Restore once and keep on GPU · q1 | 5 / 12 | 0.954 | 0.718 | 1.128 |
+| Keep fixed buffer on GPU · q1 | 8 / 12 | 1.116 | 0.779 | 1.414 |
 
-### 8K · 네이티브 경로
+### 8K · native transfers
 
-native8 원자료 (`runs/native8.jsonl`) · 2개 요청 · 배치 1 · 요청당 9토큰 · 6라운드
+native8 raw data (`runs/native8.jsonl`) · 2 requests · batch size 1 · output of 9 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_dense` | 1 | 7.20 | 135.57 | 196.9 / 282.5 | 275.6 / 343.4 | 357.4 | 2,474.8 / 2,720.6 |
 | `sym_dense` | 1 | 6.98 | 140.35 | 197.8 / 284.2 | 288.3 / 332.0 | 345.9 | 2,536.0 / 2,745.6 |
@@ -394,7 +394,7 @@ native8 원자료 (`runs/native8.jsonl`) · 2개 요청 · 배치 1 · 요청당
 | `sym_native` | 1 | 7.06 | 138.43 | 197.0 / 282.6 | 284.9 / 354.2 | 359.0 | 2,526.4 / 2,742.8 |
 | `sym_wireevict` | 1 | 7.53 | 129.26 | 189.4 / 275.1 | 266.3 / 308.9 | 353.4 | 2,371.0 / 2,545.0 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_dense` | 9 | 10,407.94 | 9,255.94 | 1,156.99 | 11,208 | 13,666 | 1,296 |
 | `sym_dense` | 9 | 10,407.94 | 9,255.94 | 1,156.99 | 11,207 | 13,864 | 1,296 |
@@ -403,18 +403,18 @@ native8 원자료 (`runs/native8.jsonl`) · 2개 요청 · 배치 1 · 요청당
 | `sym_native` | 9 | 10,407.94 | 9,255.94 | 1,156.99 | 10,173 | 12,706 | 1,296 |
 | `sym_wireevict` | 9 | 10,407.94 | 9,255.94 | 1,156.99 | 10,050 | 12,706 | 1,296 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 조밀한 복원 · q1 | 2 / 6 | 0.966 | 0.913 | 1.057 |
-| 전체 복원과 저장 · q1 | 4 / 6 | 1.027 | 0.987 | 1.073 |
+| Dense restore · q1 | 2 / 6 | 0.966 | 0.913 | 1.057 |
+| Full restore and writeback · q1 | 4 / 6 | 1.027 | 0.987 | 1.073 |
 
-### 8K · 레이어별 오프로딩
+### 8K · layerwise offload
 
-groups8 원자료 (`runs/groups8.jsonl`) · 2개 요청 · 배치 1 · 요청당 9토큰 · 6라운드
+groups8 raw data (`runs/groups8.jsonl`) · 2 requests · batch size 1 · output of 9 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 1 | 15.33 | 62.95 | 127.4 / 211.1 | 116.0 / 222.7 | 237.7 | 1,160.6 / 1,327.1 |
 | `sym_early` | 1 | 17.60 | 53.73 | 127.2 / 175.5 | 97.2 / 160.3 | 173.8 | 999.5 / 1,146.2 |
@@ -434,7 +434,7 @@ groups8 원자료 (`runs/groups8.jsonl`) · 2개 요청 · 배치 1 · 요청당
 | `torch_slab` | 1 | 11.51 | 85.19 | 148.5 / 208.1 | 167.3 / 224.6 | 228.8 | 1,513.5 / 1,706.6 |
 | `sym_slab` | 1 | 12.22 | 79.77 | 149.1 / 209.1 | 155.9 / 215.6 | 230.4 | 1,450.8 / 1,582.4 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 9 | 10,458.56 | 5.48 | 1,162.62 | 10,181 | 11,356 | 0 |
 | `sym_early` | 9 | 10,458.56 | 5.48 | 1,162.62 | 10,181 | 11,356 | 0 |
@@ -454,24 +454,24 @@ groups8 원자료 (`runs/groups8.jsonl`) · 2개 요청 · 배치 1 · 요청당
 | `torch_slab` | 9 | 10,458.56 | 5.48 | 1,162.62 | 9,023 | 9,040 | 0 |
 | `sym_slab` | 9 | 10,458.56 | 5.48 | 1,162.62 | 9,023 | 9,040 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 입력 먼저 전송 후 선읽기 · q1 | 6 / 6 | 1.121 | 1.011 | 1.314 |
-| 1개 레이어씩 · q1 | 3 / 6 | 1.008 | 0.862 | 1.432 |
-| 12개 레이어씩 · q1 | 5 / 6 | 1.057 | 0.977 | 1.150 |
-| 3개 레이어씩 · q1 | 4 / 6 | 1.156 | 0.727 | 1.513 |
-| 36개 레이어씩 · q1 | 5 / 6 | 1.066 | 0.966 | 1.086 |
-| 6개 레이어씩 · q1 | 2 / 6 | 0.970 | 0.944 | 1.349 |
-| 고정 버퍼와 선읽기 · q1 | 2 / 6 | 0.899 | 0.815 | 1.135 |
-| 고정 버퍼와 변경분 저장 · q1 | 4 / 6 | 1.041 | 0.859 | 1.249 |
+| Send input first, then prefetch · q1 | 6 / 6 | 1.121 | 1.011 | 1.314 |
+| 1 layer per group · q1 | 3 / 6 | 1.008 | 0.862 | 1.432 |
+| 12 layers per group · q1 | 5 / 6 | 1.057 | 0.977 | 1.150 |
+| 3 layers per group · q1 | 4 / 6 | 1.156 | 0.727 | 1.513 |
+| 36 layers per group · q1 | 5 / 6 | 1.066 | 0.966 | 1.086 |
+| 6 layers per group · q1 | 2 / 6 | 0.970 | 0.944 | 1.349 |
+| Fixed capacity and prefetch · q1 | 2 / 6 | 0.899 | 0.815 | 1.135 |
+| Fixed capacity and incremental writes · q1 | 4 / 6 | 1.041 | 0.859 | 1.249 |
 
-### 16K · 4요청 · 2개씩 배치
+### 16K · 4 requests · batch size 2
 
-batch16 원자료 (`runs/batch16.jsonl`) · 4개 요청 · 배치 2 · 요청당 17토큰 · 6라운드
+batch16 raw data (`runs/batch16.jsonl`) · 4 requests · batch size 2 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_slab` | 1 | 8.89 | 110.21 | 437.2 / 614.6 | 435.6 / 483.5 | 533.1 | 7,495.7 / 7,774.3 |
 | `sym_slab` | 1 | 8.71 | 112.74 | 429.5 / 596.1 | 449.2 / 495.8 | 536.0 | 7,661.9 / 7,992.6 |
@@ -482,7 +482,7 @@ batch16 원자료 (`runs/batch16.jsonl`) · 4개 요청 · 배치 2 · 요청당
 | `torch_slab-q16` | 16 | 30.25 | 26.06 | 430.0 / 591.2 | 32.2 / 516.7 | 1,375.0 | 1,955.5 / 2,710.9 |
 | `sym_slab-q16` | 16 | 26.03 | 31.76 | 436.2 / 610.7 | 33.0 / 517.6 | 1,692.8 | 2,111.4 / 2,965.7 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_slab` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,874 | 12,890 | 0 |
 | `sym_slab` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,874 | 12,890 | 0 |
@@ -493,20 +493,20 @@ batch16 원자료 (`runs/batch16.jsonl`) · 4개 요청 · 배치 2 · 요청당
 | `torch_slab-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,874 | 12,890 | 0 |
 | `sym_slab-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,874 | 12,890 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 고정 버퍼와 변경분 저장 · q1 | 1 / 6 | 0.984 | 0.948 | 1.007 |
-| 고정 버퍼와 변경분 저장 · q4 | 1 / 6 | 0.947 | 0.895 | 1.069 |
-| 고정 버퍼와 변경분 저장 · q8 | 4 / 6 | 1.037 | 0.961 | 1.199 |
-| 고정 버퍼와 변경분 저장 · q16 | 1 / 6 | 0.910 | 0.798 | 1.028 |
+| Fixed capacity and incremental writes · q1 | 1 / 6 | 0.984 | 0.948 | 1.007 |
+| Fixed capacity and incremental writes · q4 | 1 / 6 | 0.947 | 0.895 | 1.069 |
+| Fixed capacity and incremental writes · q8 | 4 / 6 | 1.037 | 0.961 | 1.199 |
+| Fixed capacity and incremental writes · q16 | 1 / 6 | 0.910 | 0.798 | 1.028 |
 
-### 16K · 단일 요청
+### 16K · 1 request
 
-single16 원자료 (`runs/single16.jsonl`) · 1개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+single16 raw data (`runs/single16.jsonl`) · 1 request · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_full` | 1 | 3.10 | 324.59 | 188.3 / 193.6 | 250.3 / 684.4 | 885.7 | 5,485.1 / 5,612.7 |
 | `sym_full` | 1 | 3.11 | 323.36 | 191.1 / 195.8 | 248.4 / 680.6 | 853.8 | 5,467.3 / 5,743.4 |
@@ -518,7 +518,7 @@ single16 원자료 (`runs/single16.jsonl`) · 1개 요청 · 배치 1 · 요청�
 | `torch_slab` | 1 | 7.87 | 124.56 | 166.4 / 178.4 | 118.5 / 157.5 | 166.1 | 2,159.5 / 2,430.5 |
 | `sym_slab` | 1 | 7.87 | 124.71 | 165.1 / 167.9 | 117.9 / 152.9 | 154.6 | 2,160.1 / 2,242.4 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_full` | 17 | 39,256.88 | 36,952.88 | 2,309.55 | 12,356 | 17,370 | 0 |
 | `sym_full` | 17 | 39,256.88 | 36,952.88 | 2,309.55 | 12,356 | 17,370 | 0 |
@@ -530,40 +530,40 @@ single16 원자료 (`runs/single16.jsonl`) · 1개 요청 · 배치 1 · 요청�
 | `torch_slab` | 17 | 39,371.62 | 6.61 | 2,316.30 | 10,304 | 10,322 | 0 |
 | `sym_slab` | 17 | 39,371.62 | 6.61 | 2,316.30 | 10,304 | 10,322 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 전체 복원과 저장 · q1 | 4 / 6 | 1.008 | 0.912 | 1.043 |
-| 3개 레이어씩 · q1 | 3 / 6 | 1.005 | 0.992 | 1.029 |
-| 한 번 복원 후 GPU 상주 · q1 | 1 / 6 | 0.809 | 0.762 | 1.374 |
-| 고정 버퍼와 변경분 저장 · q1 | 3 / 6 | 0.997 | 0.943 | 1.133 |
+| Full restore and writeback · q1 | 4 / 6 | 1.008 | 0.912 | 1.043 |
+| 3 layers per group · q1 | 3 / 6 | 1.005 | 0.992 | 1.029 |
+| Restore once and keep on GPU · q1 | 1 / 6 | 0.809 | 0.762 | 1.374 |
+| Fixed capacity and incremental writes · q1 | 3 / 6 | 0.997 | 0.943 | 1.133 |
 
-### 8K · 선읽기 교차 검증
+### 8K · paired prefetch check
 
-pair8 원자료 (`runs/pair8.jsonl`) · 2개 요청 · 배치 1 · 요청당 9토큰 · 20라운드
+pair8 raw data (`runs/pair8.jsonl`) · 2 requests · batch size 1 · output of 9 tokens per request · 20 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 1 | 16.35 | 58.96 | 128.6 / 182.5 | 114.6 / 199.9 | 224.1 | 1,075.6 / 1,306.0 |
 | `sym_early` | 1 | 16.34 | 59.13 | 129.1 / 204.9 | 111.7 / 203.2 | 231.7 | 1,088.1 / 1,342.1 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 9 | 10,458.56 | 5.48 | 1,162.62 | 10,181 | 11,356 | 0 |
 | `sym_early` | 9 | 10,458.56 | 5.48 | 1,162.62 | 10,181 | 11,356 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 입력 먼저 전송 후 선읽기 · q1 | 10 / 20 | 0.992 | 0.750 | 1.330 |
+| Send input first, then prefetch · q1 | 10 / 20 | 0.992 | 0.750 | 1.330 |
 
-### 16K · 4요청 · GPU 용량 초과
+### 16K · 4 requests · over GPU capacity
 
-capacity16 원자료 (`runs/capacity16.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+capacity16 raw data (`runs/capacity16.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 1 | 10.52 | 94.02 | 315.0 / 446.5 | 373.3 / 440.6 | 501.2 | 6,334.9 / 6,631.7 |
 | `sym_early` | 1 | 10.55 | 93.78 | 312.3 / 445.8 | 372.5 / 445.4 | 481.1 | 6,344.5 / 6,549.9 |
@@ -578,7 +578,7 @@ capacity16 원자료 (`runs/capacity16.jsonl`) · 4개 요청 · 배치 1 · 요
 | `torch_slab` | 1 | 7.74 | 126.86 | 419.9 / 669.7 | 507.2 / 586.5 | 648.6 | 8,615.2 / 9,201.5 |
 | `sym_slab` | 1 | 7.76 | 126.55 | 414.6 / 671.6 | 500.2 / 586.8 | 623.3 | 8,562.5 / 8,833.1 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,616 | 14,946 | 0 |
 | `sym_early` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,616 | 14,946 | 0 |
@@ -593,22 +593,22 @@ capacity16 원자료 (`runs/capacity16.jsonl`) · 4개 요청 · 배치 1 · 요
 | `torch_slab` | 17 | 39,371.62 | 6.61 | 2,316.30 | 10,305 | 10,322 | 0 |
 | `sym_slab` | 17 | 39,371.62 | 6.61 | 2,316.30 | 10,305 | 10,322 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 입력 먼저 전송 후 선읽기 · q1 | 4 / 6 | 1.007 | 0.988 | 1.022 |
-| 전체 복원과 저장 · q1 | 3 / 6 | 1.000 | 0.998 | 1.021 |
-| 3개 레이어씩 · q1 | 3 / 6 | 1.005 | 0.989 | 1.020 |
-| 앞쪽 18개 상주, 3개 레이어씩 · q1 | 1 / 6 | 0.977 | 0.937 | 1.038 |
-| 앞쪽 21개 상주, 3개 레이어씩 · q1 | 3 / 6 | 0.976 | 0.854 | 1.127 |
-| 고정 버퍼와 변경분 저장 · q1 | 3 / 6 | 0.999 | 0.979 | 1.140 |
+| Send input first, then prefetch · q1 | 4 / 6 | 1.007 | 0.988 | 1.022 |
+| Full restore and writeback · q1 | 3 / 6 | 1.000 | 0.998 | 1.021 |
+| 3 layers per group · q1 | 3 / 6 | 1.005 | 0.989 | 1.020 |
+| Keep first 18 layers, 3 layers per group · q1 | 1 / 6 | 0.977 | 0.937 | 1.038 |
+| Keep first 21 layers, 3 layers per group · q1 | 3 / 6 | 0.976 | 0.854 | 1.127 |
+| Fixed capacity and incremental writes · q1 | 3 / 6 | 0.999 | 0.979 | 1.140 |
 
-### 8K · 요청 전환 주기
+### 8K · switching interval
 
-sched8 원자료 (`runs/sched8.jsonl`) · 4개 요청 · 배치 1 · 요청당 33토큰 · 6라운드
+sched8 raw data (`runs/sched8.jsonl`) · 4 requests · batch size 1 · output of 33 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 1 | 16.20 | 61.37 | 198.6 / 337.1 | 235.1 / 380.7 | 463.4 | 8,067.7 / 8,721.5 |
 | `sym_early` | 1 | 15.72 | 63.46 | 190.1 / 280.5 | 237.3 / 379.2 | 446.9 | 8,295.7 / 9,024.6 |
@@ -623,7 +623,7 @@ sched8 원자료 (`runs/sched8.jsonl`) · 4개 요청 · 배치 1 · 요청당 3
 | `torch_early-q32` | 32 | 19.15 | 51.47 | 209.0 / 324.4 | 28.6 / 111.6 | 5,299.2 | 3,631.7 / 7,127.7 |
 | `sym_early-q32` | 32 | 26.13 | 36.93 | 206.0 / 329.3 | 27.8 / 96.1 | 3,985.6 | 3,293.5 / 5,537.3 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 33 | 38,526.75 | 8.86 | 1,167.68 | 10,189 | 11,368 | 0 |
 | `sym_early` | 33 | 38,526.75 | 8.86 | 1,167.68 | 10,189 | 11,368 | 0 |
@@ -638,22 +638,22 @@ sched8 원자료 (`runs/sched8.jsonl`) · 4개 요청 · 배치 1 · 요청당 3
 | `torch_early-q32` | 2 | 2,326.50 | 4.50 | 36.42 | 10,189 | 11,368 | 0 |
 | `sym_early-q32` | 2 | 2,326.50 | 4.50 | 36.42 | 10,189 | 11,368 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 입력 먼저 전송 후 선읽기 · q1 | 3 / 6 | 0.993 | 0.849 | 1.192 |
-| 입력 먼저 전송 후 선읽기 · q2 | 4 / 6 | 1.141 | 0.885 | 1.295 |
-| 입력 먼저 전송 후 선읽기 · q4 | 3 / 6 | 0.984 | 0.890 | 1.165 |
-| 입력 먼저 전송 후 선읽기 · q8 | 4 / 6 | 1.116 | 0.553 | 1.313 |
-| 입력 먼저 전송 후 선읽기 · q16 | 4 / 6 | 1.051 | 0.890 | 1.173 |
-| 입력 먼저 전송 후 선읽기 · q32 | 5 / 6 | 1.251 | 0.958 | 1.412 |
+| Send input first, then prefetch · q1 | 3 / 6 | 0.993 | 0.849 | 1.192 |
+| Send input first, then prefetch · q2 | 4 / 6 | 1.141 | 0.885 | 1.295 |
+| Send input first, then prefetch · q4 | 3 / 6 | 0.984 | 0.890 | 1.165 |
+| Send input first, then prefetch · q8 | 4 / 6 | 1.116 | 0.553 | 1.313 |
+| Send input first, then prefetch · q16 | 4 / 6 | 1.051 | 0.890 | 1.173 |
+| Send input first, then prefetch · q32 | 5 / 6 | 1.251 | 0.958 | 1.412 |
 
-### 32K · 2요청 · 레이어 단위 복원
+### 32K · 2 requests · layerwise restore
 
-long32 원자료 (`runs/long32.jsonl`) · 2개 요청 · 배치 1 · 요청당 9토큰 · 6라운드
+long32 raw data (`runs/long32.jsonl`) · 2 requests · batch size 1 · output of 9 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_g3` | 1 | 5.26 | 189.05 | 295.2 / 396.4 | 378.1 / 385.7 | 388.9 | 3,324.2 / 3,425.6 |
 | `sym_g3` | 1 | 5.26 | 189.29 | 299.7 / 413.0 | 378.4 / 388.6 | 405.1 | 3,346.3 / 3,466.3 |
@@ -673,7 +673,7 @@ long32 원자료 (`runs/long32.jsonl`) · 2개 요청 · 배치 1 · 요청당 9
 | `torch_slab-q8` | 8 | 9.65 | 77.75 | 466.2 / 633.2 | 56.6 / 736.4 | 1,022.5 | 1,498.1 / 2,076.3 |
 | `sym_slab-q8` | 8 | 10.24 | 71.00 | 466.9 / 633.3 | 63.0 / 714.5 | 913.7 | 1,433.1 / 2,200.8 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_g3` | 9 | 41,562.56 | 5.48 | 4,618.62 | 9,024 | 9,530 | 0 |
 | `sym_g3` | 9 | 41,562.56 | 5.48 | 4,618.62 | 9,024 | 9,530 | 0 |
@@ -693,24 +693,24 @@ long32 원자료 (`runs/long32.jsonl`) · 2개 요청 · 배치 1 · 요청당 9
 | `torch_slab-q8` | 2 | 9,231.75 | 4.50 | 577.27 | 12,865 | 13,372 | 0 |
 | `sym_slab-q8` | 2 | 9,231.75 | 4.50 | 577.27 | 12,865 | 13,372 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 3개 레이어씩 · q1 | 1 / 6 | 0.999 | 0.985 | 1.000 |
-| 앞쪽 18개 상주, 3개 레이어씩 · q1 | 3 / 6 | 0.985 | 0.917 | 1.082 |
-| 앞쪽 21개 상주, 3개 레이어씩 · q1 | 4 / 6 | 1.038 | 0.947 | 1.150 |
-| 분산 24개 상주, 2개 레이어씩 · q1 | 2 / 6 | 0.950 | 0.812 | 1.120 |
-| 분산 21개 상주, 3개 레이어씩 · q1 | 3 / 6 | 0.997 | 0.905 | 1.074 |
-| 고정 버퍼와 변경분 저장 · q1 | 3 / 6 | 1.001 | 0.971 | 1.033 |
-| 고정 버퍼와 변경분 저장 · q4 | 4 / 6 | 1.031 | 0.974 | 1.124 |
-| 고정 버퍼와 변경분 저장 · q8 | 2 / 6 | 0.989 | 0.853 | 1.204 |
+| 3 layers per group · q1 | 1 / 6 | 0.999 | 0.985 | 1.000 |
+| Keep first 18 layers, 3 layers per group · q1 | 3 / 6 | 0.985 | 0.917 | 1.082 |
+| Keep first 21 layers, 3 layers per group · q1 | 4 / 6 | 1.038 | 0.947 | 1.150 |
+| Distribute 24 layers, 2 layers per group · q1 | 2 / 6 | 0.950 | 0.812 | 1.120 |
+| Distribute 21 layers, 3 layers per group · q1 | 3 / 6 | 0.997 | 0.905 | 1.074 |
+| Fixed capacity and incremental writes · q1 | 3 / 6 | 1.001 | 0.971 | 1.033 |
+| Fixed capacity and incremental writes · q4 | 4 / 6 | 1.031 | 0.974 | 1.124 |
+| Fixed capacity and incremental writes · q8 | 2 / 6 | 0.989 | 0.853 | 1.204 |
 
-### 64K · 단일 요청 · 레이어 단위 복원
+### 64K · 1 request · layerwise restore
 
-long64 원자료 (`runs/long64.jsonl`) · 1개 요청 · 배치 1 · 요청당 9토큰 · 6라운드
+long64 raw data (`runs/long64.jsonl`) · 1 request · batch size 1 · output of 9 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_g1` | 1 | 2.67 | 373.05 | 386.3 / 401.0 | 372.6 / 377.6 | 380.2 | 3,372.9 / 3,392.4 |
 | `sym_g1` | 1 | 2.67 | 373.15 | 385.9 / 415.8 | 372.6 / 377.8 | 380.2 | 3,372.3 / 3,420.4 |
@@ -728,7 +728,7 @@ long64 원자료 (`runs/long64.jsonl`) · 1개 요청 · 배치 1 · 요청당 9
 | `sym_r2h22` | 1 | 5.70 | 147.80 | 394.6 / 403.0 | 147.6 / 149.9 | 150.4 | 1,578.9 / 1,594.7 |
 | `torch_serial` | 1 | 2.03 | 468.77 | 678.9 / 680.6 | 468.8 / 471.1 | 472.0 | 4,429.9 / 4,442.3 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_g1` | 9 | 83,034.56 | 5.48 | 9,226.62 | 9,283 | 9,312 | 0 |
 | `sym_g1` | 9 | 83,034.56 | 5.48 | 9,226.62 | 9,283 | 9,312 | 0 |
@@ -746,23 +746,23 @@ long64 원자료 (`runs/long64.jsonl`) · 1개 요청 · 배치 1 · 요청당 9
 | `sym_r2h22` | 9 | 37,926.66 | 2.13 | 3,588.13 | 14,916 | 15,458 | 0 |
 | `torch_serial` | 9 | 82,983.94 | 5.48 | 9,220.99 | 9,027 | 9,292 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 1개 레이어씩 · q1 | 3 / 6 | 0.998 | 0.992 | 1.003 |
-| 앞쪽 20개 상주, 2개 레이어씩 · q1 | 6 / 6 | 1.020 | 1.012 | 1.037 |
-| 3개 레이어씩 · q1 | 2 / 6 | 1.000 | 0.987 | 1.004 |
-| 앞쪽 18개 상주, 3개 레이어씩 · q1 | 2 / 6 | 0.999 | 0.986 | 1.009 |
-| 분산 24개 상주, 1개 레이어씩 · q1 | 4 / 6 | 1.001 | 0.989 | 1.012 |
-| 분산 20개 상주, 2개 레이어씩 · q1 | 2 / 6 | 0.999 | 0.999 | 1.013 |
-| 분산 22개 상주, 2개 레이어씩 · q1 | 1 / 6 | 0.999 | 0.993 | 1.003 |
+| 1 layer per group · q1 | 3 / 6 | 0.998 | 0.992 | 1.003 |
+| Keep first 20 layers, 2 layers per group · q1 | 6 / 6 | 1.020 | 1.012 | 1.037 |
+| 3 layers per group · q1 | 2 / 6 | 1.000 | 0.987 | 1.004 |
+| Keep first 18 layers, 3 layers per group · q1 | 2 / 6 | 0.999 | 0.986 | 1.009 |
+| Distribute 24 layers, 1 layer per group · q1 | 4 / 6 | 1.001 | 0.989 | 1.012 |
+| Distribute 20 layers, 2 layers per group · q1 | 2 / 6 | 0.999 | 0.999 | 1.013 |
+| Distribute 22 layers, 2 layers per group · q1 | 1 / 6 | 0.999 | 0.993 | 1.003 |
 
-### 16K · 4요청 · 상주 레이어 배치
+### 16K · 4 requests · resident layer placement
 
-retain16 원자료 (`runs/retain16.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+retain16 raw data (`runs/retain16.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_g3h18` | 1 | 13.69 | 69.49 | 325.3 / 521.1 | 281.2 / 411.6 | 488.2 | 4,875.5 / 5,769.6 |
 | `sym_g3h18` | 1 | 13.63 | 70.20 | 325.1 / 521.5 | 278.8 / 421.6 | 469.4 | 4,856.5 / 5,770.9 |
@@ -779,7 +779,7 @@ retain16 원자료 (`runs/retain16.jsonl`) · 4개 요청 · 배치 1 · 요청�
 | `torch_r3h24` | 1 | 17.92 | 52.99 | 252.2 / 402.5 | 201.1 / 390.3 | 441.8 | 3,732.8 / 4,154.1 |
 | `sym_r3h24` | 1 | 19.13 | 49.28 | 252.4 / 407.5 | 195.1 / 363.0 | 434.7 | 3,448.2 / 4,543.0 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_g3h18` | 17 | 20,841.19 | 3.30 | 1,158.15 | 13,006 | 13,022 | 0 |
 | `sym_g3h18` | 17 | 20,841.19 | 3.30 | 1,158.15 | 13,006 | 13,022 | 0 |
@@ -796,23 +796,23 @@ retain16 원자료 (`runs/retain16.jsonl`) · 4개 요청 · 배치 1 · 요청�
 | `torch_r3h24` | 17 | 14,664.38 | 2.20 | 772.10 | 14,350 | 14,606 | 0 |
 | `sym_r3h24` | 17 | 14,664.38 | 2.20 | 772.10 | 14,350 | 14,606 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 앞쪽 18개 상주, 3개 레이어씩 · q1 | 3 / 6 | 0.985 | 0.843 | 1.253 |
-| 앞쪽 순차 18개 상주, 3개 레이어씩 · q1 | 5 / 6 | 1.018 | 0.811 | 1.086 |
-| 분산 20개 상주, 2개 레이어씩 · q1 | 3 / 6 | 0.993 | 0.856 | 1.103 |
-| 분산 24개 상주, 2개 레이어씩 · q1 | 3 / 6 | 0.967 | 0.713 | 1.322 |
-| 분산 18개 상주, 3개 레이어씩 · q1 | 2 / 6 | 0.958 | 0.880 | 1.270 |
-| 분산 21개 상주, 3개 레이어씩 · q1 | 3 / 6 | 0.986 | 0.746 | 1.268 |
-| 분산 24개 상주, 3개 레이어씩 · q1 | 4 / 6 | 1.041 | 0.924 | 1.187 |
+| Keep first 18 layers, 3 layers per group · q1 | 3 / 6 | 0.985 | 0.843 | 1.253 |
+| Keep first, serial 18 layers, 3 layers per group · q1 | 5 / 6 | 1.018 | 0.811 | 1.086 |
+| Distribute 20 layers, 2 layers per group · q1 | 3 / 6 | 0.993 | 0.856 | 1.103 |
+| Distribute 24 layers, 2 layers per group · q1 | 3 / 6 | 0.967 | 0.713 | 1.322 |
+| Distribute 18 layers, 3 layers per group · q1 | 2 / 6 | 0.958 | 0.880 | 1.270 |
+| Distribute 21 layers, 3 layers per group · q1 | 3 / 6 | 0.986 | 0.746 | 1.268 |
+| Distribute 24 layers, 3 layers per group · q1 | 4 / 6 | 1.041 | 0.924 | 1.187 |
 
-### 16K · 공통 문서와 서로 다른 질문
+### 16K · shared documents and different questions
 
-shared16 원자료 (`runs/shared16.jsonl`) · 4개 요청 · 배치 2 · 요청당 17토큰 · 6라운드
+shared16 raw data (`runs/shared16.jsonl`) · 4 requests · batch size 2 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_private` | 1 | 8.03 | 122.38 | 477.1 / 639.4 | 489.5 / 492.5 | 566.3 | 8,345.7 / 8,479.0 |
 | `sym_private` | 1 | 8.03 | 122.41 | 474.9 / 636.9 | 489.5 / 492.9 | 565.6 | 8,327.3 / 8,482.7 |
@@ -823,7 +823,7 @@ shared16 원자료 (`runs/shared16.jsonl`) · 4개 요청 · 배치 2 · 요청�
 | `torch_tied` | 1 | 26.29 | 33.38 | 336.9 / 451.2 | 122.5 / 171.6 | 306.3 | 2,542.8 / 2,721.3 |
 | `sym_tied` | 1 | 25.87 | 34.06 | 339.0 / 460.3 | 133.6 / 173.0 | 328.8 | 2,599.6 / 2,784.8 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_private` | 17 | 39,256.88 | 6.61 | 2,309.55 | 13,002 | 13,022 | 0 |
 | `sym_private` | 17 | 39,256.88 | 6.61 | 2,309.55 | 13,002 | 13,022 | 0 |
@@ -834,20 +834,20 @@ shared16 원자료 (`runs/shared16.jsonl`) · 4개 요청 · 배치 2 · 요청�
 | `torch_tied` | 1 | 1,152.00 | 0.00 | 0.00 | 13,016 | 13,280 | 0 |
 | `sym_tied` | 1 | 1,152.00 | 0.00 | 0.00 | 13,016 | 13,280 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 접두사를 따로 복원 · q1 | 1 / 6 | 0.999 | 0.999 | 1.007 |
-| 접두사를 공유해 복원 · q1 | 2 / 6 | 0.998 | 0.993 | 1.002 |
-| 고정 버퍼와 변경분 저장 · q1 | 3 / 6 | 1.004 | 0.979 | 1.041 |
-| 접두사를 공유하고 GPU 상주 · q1 | 2 / 6 | 0.982 | 0.921 | 1.020 |
+| Restore separate prefixes · q1 | 1 / 6 | 0.999 | 0.999 | 1.007 |
+| Restore one shared prefix · q1 | 2 / 6 | 0.998 | 0.993 | 1.002 |
+| Fixed capacity and incremental writes · q1 | 3 / 6 | 1.004 | 0.979 | 1.041 |
+| Keep shared prefix on GPU · q1 | 2 / 6 | 0.982 | 0.921 | 1.020 |
 
-### 8K · 공통 문서와 서로 다른 질문
+### 8K · shared documents and different questions
 
-shared8 원자료 (`runs/shared8.jsonl`) · 4개 요청 · 배치 2 · 요청당 17토큰 · 6라운드
+shared8 raw data (`runs/shared8.jsonl`) · 4 requests · batch size 2 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_private` | 1 | 14.15 | 69.63 | 260.6 / 351.4 | 271.4 / 311.1 | 329.7 | 4,734.0 / 4,853.9 |
 | `sym_private` | 1 | 14.25 | 69.12 | 260.1 / 349.4 | 271.7 / 313.8 | 321.1 | 4,723.8 / 5,025.3 |
@@ -860,7 +860,7 @@ shared8 원자료 (`runs/shared8.jsonl`) · 4개 요청 · 배치 2 · 요청당
 | `torch_tied` | 1 | 33.16 | 28.12 | 188.9 / 252.5 | 92.2 / 194.4 | 228.1 | 2,016.0 / 2,224.2 |
 | `sym_tied` | 1 | 33.76 | 27.56 | 188.0 / 252.3 | 100.7 / 219.0 | 243.7 | 1,994.8 / 2,703.5 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_private` | 17 | 19,672.88 | 6.61 | 1,157.55 | 10,377 | 10,398 | 0 |
 | `sym_private` | 17 | 19,672.88 | 6.61 | 1,157.55 | 10,377 | 10,398 | 0 |
@@ -873,21 +873,21 @@ shared8 원자료 (`runs/shared8.jsonl`) · 4개 요청 · 배치 2 · 요청당
 | `torch_tied` | 1 | 576.00 | 0.00 | 0.00 | 10,391 | 10,528 | 0 |
 | `sym_tied` | 1 | 576.00 | 0.00 | 0.00 | 10,391 | 10,528 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 접두사를 따로 복원 · q1 | 3 / 6 | 1.006 | 0.945 | 1.033 |
-| 고정 버퍼 GPU 상주 · q1 | 4 / 6 | 1.161 | 0.765 | 1.382 |
-| 접두사를 공유해 복원 · q1 | 2 / 6 | 0.985 | 0.948 | 1.018 |
-| 고정 버퍼와 변경분 저장 · q1 | 5 / 6 | 1.011 | 0.904 | 1.030 |
-| 접두사를 공유하고 GPU 상주 · q1 | 3 / 6 | 0.996 | 0.743 | 1.096 |
+| Restore separate prefixes · q1 | 3 / 6 | 1.006 | 0.945 | 1.033 |
+| Keep fixed buffer on GPU · q1 | 4 / 6 | 1.161 | 0.765 | 1.382 |
+| Restore one shared prefix · q1 | 2 / 6 | 0.985 | 0.948 | 1.018 |
+| Fixed capacity and incremental writes · q1 | 5 / 6 | 1.011 | 0.904 | 1.030 |
+| Keep shared prefix on GPU · q1 | 3 / 6 | 0.996 | 0.743 | 1.096 |
 
-### 64K · 메모리 여유와 상주량
+### 64K · memory headroom and residency
 
-margin64 원자료 (`runs/margin64.jsonl`) · 1개 요청 · 배치 1 · 요청당 9토큰 · 6라운드
+margin64 raw data (`runs/margin64.jsonl`) · 1 request · batch size 1 · output of 9 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h16` | 1 | 4.38 | 209.45 | 380.9 / 381.4 | 209.5 / 209.7 | 209.9 | 2,056.6 / 2,059.2 |
 | `sym_r1h16` | 1 | 4.37 | 209.54 | 380.9 / 381.3 | 209.5 / 209.9 | 210.6 | 2,057.3 / 2,058.9 |
@@ -902,7 +902,7 @@ margin64 원자료 (`runs/margin64.jsonl`) · 1개 요청 · 배치 1 · 요청�
 | `torch_r3h15` | 1 | 4.15 | 221.91 | 395.1 / 395.6 | 222.0 / 222.9 | 223.1 | 2,170.8 / 2,177.8 |
 | `sym_r3h15` | 1 | 4.14 | 222.07 | 394.9 / 395.2 | 222.1 / 222.5 | 222.8 | 2,171.8 / 2,172.6 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h16` | 9 | 50,228.81 | 3.05 | 5,125.90 | 13,379 | 13,420 | 0 |
 | `sym_r1h16` | 9 | 50,228.81 | 3.05 | 5,125.90 | 13,379 | 13,420 | 0 |
@@ -917,22 +917,22 @@ margin64 원자료 (`runs/margin64.jsonl`) · 1개 요청 · 배치 1 · 요청�
 | `torch_r3h15` | 9 | 52,279.17 | 3.20 | 5,382.19 | 14,148 | 14,166 | 0 |
 | `sym_r3h15` | 9 | 52,279.17 | 3.20 | 5,382.19 | 14,148 | 14,166 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 분산 16개 상주, 1개 레이어씩 · q1 | 2 / 6 | 1.000 | 0.999 | 1.000 |
-| 분산 18개 상주, 1개 레이어씩 · q1 | 1 / 6 | 1.000 | 0.999 | 1.000 |
-| 분산 20개 상주, 1개 레이어씩 · q1 | 2 / 6 | 1.000 | 0.998 | 1.001 |
-| 분산 16개 상주, 2개 레이어씩 · q1 | 1 / 6 | 0.999 | 0.997 | 1.000 |
-| 분산 18개 상주, 2개 레이어씩 · q1 | 0 / 6 | 0.999 | 0.999 | 1.000 |
-| 분산 15개 상주, 3개 레이어씩 · q1 | 1 / 6 | 1.000 | 0.999 | 1.003 |
+| Distribute 16 layers, 1 layer per group · q1 | 2 / 6 | 1.000 | 0.999 | 1.000 |
+| Distribute 18 layers, 1 layer per group · q1 | 1 / 6 | 1.000 | 0.999 | 1.000 |
+| Distribute 20 layers, 1 layer per group · q1 | 2 / 6 | 1.000 | 0.998 | 1.001 |
+| Distribute 16 layers, 2 layers per group · q1 | 1 / 6 | 0.999 | 0.997 | 1.000 |
+| Distribute 18 layers, 2 layers per group · q1 | 0 / 6 | 0.999 | 0.999 | 1.000 |
+| Distribute 15 layers, 3 layers per group · q1 | 1 / 6 | 1.000 | 0.999 | 1.003 |
 
-### 32K · 메모리 여유와 상주량
+### 32K · memory headroom and residency
 
-margin32 원자료 (`runs/margin32.jsonl`) · 2개 요청 · 배치 1 · 요청당 9토큰 · 6라운드
+margin32 raw data (`runs/margin32.jsonl`) · 2 requests · batch size 1 · output of 9 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h18` | 1 | 9.28 | 97.29 | 287.4 / 384.6 | 191.4 / 287.1 | 288.0 | 1,886.8 / 1,948.4 |
 | `sym_r1h18` | 1 | 9.21 | 98.21 | 287.4 / 383.7 | 191.6 / 287.2 | 312.7 | 1,904.0 / 1,993.0 |
@@ -947,7 +947,7 @@ margin32 원자료 (`runs/margin32.jsonl`) · 2개 요청 · 배치 1 · 요청�
 | `torch_r3h18` | 1 | 9.21 | 97.29 | 297.7 / 398.0 | 194.6 / 295.8 | 297.0 | 1,906.7 / 1,959.8 |
 | `sym_r3h18` | 1 | 9.21 | 97.34 | 298.4 / 398.3 | 194.7 / 296.4 | 297.3 | 1,901.6 / 1,961.0 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h18` | 9 | 23,088.09 | 2.74 | 2,309.31 | 12,995 | 13,698 | 0 |
 | `sym_r1h18` | 9 | 23,088.09 | 2.74 | 2,309.31 | 12,995 | 13,698 | 0 |
@@ -962,22 +962,22 @@ margin32 원자료 (`runs/margin32.jsonl`) · 2개 요청 · 배치 1 · 요청�
 | `torch_r3h18` | 9 | 23,088.09 | 2.74 | 2,309.31 | 13,251 | 14,162 | 0 |
 | `sym_r3h18` | 9 | 23,088.09 | 2.74 | 2,309.31 | 13,251 | 14,162 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 분산 18개 상주, 1개 레이어씩 · q1 | 2 / 6 | 0.991 | 0.973 | 1.017 |
-| 분산 21개 상주, 1개 레이어씩 · q1 | 2 / 6 | 0.972 | 0.862 | 1.039 |
-| 분산 18개 상주, 2개 레이어씩 · q1 | 1 / 6 | 0.995 | 0.989 | 1.002 |
-| 분산 20개 상주, 2개 레이어씩 · q1 | 3 / 6 | 0.999 | 0.941 | 1.066 |
-| 분산 22개 상주, 2개 레이어씩 · q1 | 3 / 6 | 0.999 | 0.888 | 1.074 |
-| 분산 18개 상주, 3개 레이어씩 · q1 | 1 / 6 | 0.999 | 0.998 | 1.007 |
+| Distribute 18 layers, 1 layer per group · q1 | 2 / 6 | 0.991 | 0.973 | 1.017 |
+| Distribute 21 layers, 1 layer per group · q1 | 2 / 6 | 0.972 | 0.862 | 1.039 |
+| Distribute 18 layers, 2 layers per group · q1 | 1 / 6 | 0.995 | 0.989 | 1.002 |
+| Distribute 20 layers, 2 layers per group · q1 | 3 / 6 | 0.999 | 0.941 | 1.066 |
+| Distribute 22 layers, 2 layers per group · q1 | 3 / 6 | 0.999 | 0.888 | 1.074 |
+| Distribute 18 layers, 3 layers per group · q1 | 1 / 6 | 0.999 | 0.998 | 1.007 |
 
-### 16K · 4요청 · 전체 복원과 부분 상주
+### 16K · 4 requests · full vs partial residency
 
-steady16 원자료 (`runs/steady16.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+steady16 raw data (`runs/steady16.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_full` | 1 | 3.18 | 314.82 | 648.8 / 1,103.3 | 1,054.2 / 1,851.1 | 1,902.0 | 21,033.5 / 21,568.1 |
 | `sym_full` | 1 | 3.19 | 314.05 | 648.6 / 1,099.9 | 1,045.2 / 1,829.2 | 1,889.5 | 20,896.1 / 21,407.1 |
@@ -988,7 +988,7 @@ steady16 원자료 (`runs/steady16.jsonl`) · 4개 요청 · 배치 1 · 요청�
 | `torch_r3h24` | 1 | 18.34 | 51.60 | 253.5 / 406.8 | 209.0 / 368.4 | 440.4 | 3,631.4 / 4,404.9 |
 | `sym_r3h24` | 1 | 19.43 | 48.34 | 260.2 / 407.4 | 183.4 / 344.9 | 446.7 | 3,393.3 / 4,375.7 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_full` | 17 | 39,256.88 | 36,952.88 | 2,309.55 | 12,356 | 17,370 | 0 |
 | `sym_full` | 17 | 39,256.88 | 36,952.88 | 2,309.55 | 12,356 | 17,370 | 0 |
@@ -999,20 +999,20 @@ steady16 원자료 (`runs/steady16.jsonl`) · 4개 요청 · 배치 1 · 요청�
 | `torch_r3h24` | 17 | 14,664.38 | 2.20 | 772.10 | 14,350 | 14,606 | 0 |
 | `sym_r3h24` | 17 | 14,664.38 | 2.20 | 772.10 | 14,350 | 14,606 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 전체 복원과 저장 · q1 | 5 / 6 | 1.006 | 0.986 | 1.011 |
-| 분산 22개 상주, 1개 레이어씩 · q1 | 3 / 6 | 1.003 | 0.810 | 1.142 |
-| 분산 20개 상주, 2개 레이어씩 · q1 | 2 / 6 | 0.972 | 0.763 | 1.145 |
-| 분산 24개 상주, 3개 레이어씩 · q1 | 5 / 6 | 1.051 | 0.958 | 1.243 |
+| Full restore and writeback · q1 | 5 / 6 | 1.006 | 0.986 | 1.011 |
+| Distribute 22 layers, 1 layer per group · q1 | 3 / 6 | 1.003 | 0.810 | 1.142 |
+| Distribute 20 layers, 2 layers per group · q1 | 2 / 6 | 0.972 | 0.763 | 1.145 |
+| Distribute 24 layers, 3 layers per group · q1 | 5 / 6 | 1.051 | 0.958 | 1.243 |
 
-### 16K · 2개씩 배치 · 레이어 상주
+### 16K · batch size 2 · layer residency
 
-batchhot16 원자료 (`runs/batchhot16.jsonl`) · 4개 요청 · 배치 2 · 요청당 17토큰 · 6라운드
+batchhot16 raw data (`runs/batchhot16.jsonl`) · 4 requests · batch size 2 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h22` | 1 | 23.64 | 38.96 | 287.5 / 384.8 | 151.0 / 210.8 | 308.0 | 2,853.1 / 3,275.4 |
 | `sym_r1h22` | 1 | 21.52 | 43.40 | 288.6 / 387.6 | 164.5 / 222.1 | 300.5 | 3,110.5 / 3,484.2 |
@@ -1025,7 +1025,7 @@ batchhot16 원자료 (`runs/batchhot16.jsonl`) · 4개 요청 · 배치 2 · 요
 | `torch_r3h18` | 1 | 19.29 | 48.90 | 296.3 / 396.4 | 195.6 / 197.2 | 296.2 | 3,480.1 / 3,546.7 |
 | `sym_r3h18` | 1 | 19.26 | 48.99 | 296.3 / 395.8 | 195.8 / 201.5 | 296.0 | 3,489.1 / 3,559.1 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h22` | 17 | 16,723.31 | 2.57 | 900.79 | 14,032 | 14,248 | 0 |
 | `sym_r1h22` | 17 | 16,723.31 | 2.57 | 900.79 | 14,032 | 14,248 | 0 |
@@ -1038,71 +1038,71 @@ batchhot16 원자료 (`runs/batchhot16.jsonl`) · 4개 요청 · 배치 2 · 요
 | `torch_r3h18` | 17 | 20,841.19 | 3.30 | 1,158.15 | 13,274 | 13,672 | 0 |
 | `sym_r3h18` | 17 | 20,841.19 | 3.30 | 1,158.15 | 13,274 | 13,672 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 분산 22개 상주, 1개 레이어씩 · q1 | 0 / 6 | 0.940 | 0.882 | 0.984 |
-| 2개 레이어씩 · q1 | 0 / 6 | 0.999 | 0.997 | 1.000 |
-| 분산 20개 상주, 2개 레이어씩 · q1 | 3 / 6 | 0.997 | 0.967 | 1.021 |
-| 분산 22개 상주, 2개 레이어씩 · q1 | 3 / 6 | 1.015 | 0.984 | 1.041 |
-| 분산 18개 상주, 3개 레이어씩 · q1 | 0 / 6 | 0.999 | 0.997 | 1.000 |
+| Distribute 22 layers, 1 layer per group · q1 | 0 / 6 | 0.940 | 0.882 | 0.984 |
+| 2 layers per group · q1 | 0 / 6 | 0.999 | 0.997 | 1.000 |
+| Distribute 20 layers, 2 layers per group · q1 | 3 / 6 | 0.997 | 0.967 | 1.021 |
+| Distribute 22 layers, 2 layers per group · q1 | 3 / 6 | 1.015 | 0.984 | 1.041 |
+| Distribute 18 layers, 3 layers per group · q1 | 0 / 6 | 0.999 | 0.997 | 1.000 |
 
-### 16K · 22개 분산 상주 · 배치 2 교차 검증
+### 16K · 22 distributed layers · batch size 2 repeat
 
-pairbatch16 원자료 (`runs/pairbatch16.jsonl`) · 4개 요청 · 배치 2 · 요청당 17토큰 · 16라운드
+pairbatch16 raw data (`runs/pairbatch16.jsonl`) · 4 requests · batch size 2 · output of 17 tokens per request · 16 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h22` | 1 | 23.39 | 39.41 | 288.5 / 385.9 | 151.4 / 200.5 | 270.3 | 2,862.1 / 3,000.9 |
 | `sym_r1h22` | 1 | 23.29 | 39.58 | 288.7 / 385.6 | 151.8 / 207.8 | 289.0 | 2,850.5 / 3,285.2 |
 | `torch_r2h22` | 1 | 23.33 | 39.43 | 292.9 / 391.2 | 153.0 / 203.6 | 300.0 | 2,875.6 / 3,120.6 |
 | `sym_r2h22` | 1 | 23.13 | 39.85 | 292.8 / 390.6 | 153.1 / 206.0 | 301.7 | 2,908.2 / 3,083.9 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h22` | 17 | 16,723.31 | 2.57 | 900.79 | 14,032 | 14,248 | 0 |
 | `sym_r1h22` | 17 | 16,723.31 | 2.57 | 900.79 | 14,032 | 14,248 | 0 |
 | `torch_r2h22` | 17 | 16,723.31 | 2.57 | 900.79 | 14,161 | 14,460 | 0 |
 | `sym_r2h22` | 17 | 16,723.31 | 2.57 | 900.79 | 14,161 | 14,460 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 분산 22개 상주, 1개 레이어씩 · q1 | 10 / 16 | 1.006 | 0.872 | 1.032 |
-| 분산 22개 상주, 2개 레이어씩 · q1 | 6 / 16 | 0.990 | 0.933 | 1.079 |
+| Distribute 22 layers, 1 layer per group · q1 | 10 / 16 | 1.006 | 0.872 | 1.032 |
+| Distribute 22 layers, 2 layers per group · q1 | 6 / 16 | 0.990 | 0.933 | 1.079 |
 
-### 16K · 앞 22개 상주 · 배치 2
+### 16K · first 22 layers resident · batch size 2
 
-prefixbatch16 원자료 (`runs/prefixbatch16.jsonl`) · 4개 요청 · 배치 2 · 요청당 17토큰 · 6라운드
+prefixbatch16 raw data (`runs/prefixbatch16.jsonl`) · 4 requests · batch size 2 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_p1h22` | 1 | 18.47 | 51.50 | 288.4 / 385.8 | 203.9 / 269.2 | 308.6 | 3,613.2 / 3,905.8 |
 | `sym_p1h22` | 1 | 18.63 | 50.99 | 289.2 / 387.4 | 201.9 / 264.2 | 310.2 | 3,605.9 / 3,778.3 |
 | `torch_p2h22` | 1 | 20.57 | 45.52 | 293.4 / 392.9 | 183.2 / 250.0 | 323.1 | 3,246.8 / 3,593.8 |
 | `sym_p2h22` | 1 | 20.76 | 45.05 | 293.2 / 393.2 | 181.5 / 249.4 | 305.2 | 3,262.0 / 3,464.3 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_p1h22` | 17 | 16,723.31 | 2.57 | 900.79 | 14,161 | 14,248 | 0 |
 | `sym_p1h22` | 17 | 16,723.31 | 2.57 | 900.79 | 14,161 | 14,248 | 0 |
 | `torch_p2h22` | 17 | 16,723.31 | 2.57 | 900.79 | 14,417 | 14,460 | 0 |
 | `sym_p2h22` | 17 | 16,723.31 | 2.57 | 900.79 | 14,417 | 14,460 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 앞쪽 순차 22개 상주, 1개 레이어씩 · q1 | 3 / 6 | 0.997 | 0.961 | 1.071 |
-| 앞쪽 순차 22개 상주, 2개 레이어씩 · q1 | 3 / 6 | 0.988 | 0.958 | 1.097 |
+| Keep first, serial 22 layers, 1 layer per group · q1 | 3 / 6 | 0.997 | 0.961 | 1.071 |
+| Keep first, serial 22 layers, 2 layers per group · q1 | 3 / 6 | 0.988 | 0.958 | 1.097 |
 
-### 16K · 4요청 · 요청 전환 주기
+### 16K · 4 requests · switching interval
 
-burst16 원자료 (`runs/burst16.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+burst16 raw data (`runs/burst16.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 1 | 10.35 | 95.58 | 319.9 / 456.0 | 378.5 / 442.9 | 480.0 | 6,443.8 / 6,639.8 |
 | `sym_early` | 1 | 10.27 | 96.37 | 319.7 / 456.2 | 380.7 / 455.6 | 489.3 | 6,484.9 / 6,661.9 |
@@ -1115,7 +1115,7 @@ burst16 원자료 (`runs/burst16.jsonl`) · 4개 요청 · 배치 1 · 요청당
 | `torch_early-q16` | 16 | 20.95 | 43.62 | 319.3 / 456.4 | 31.1 / 406.7 | 2,231.3 | 2,287.7 / 3,490.7 |
 | `sym_early-q16` | 16 | 21.04 | 43.47 | 320.1 / 457.4 | 29.6 / 420.8 | 2,465.6 | 2,145.7 / 3,543.4 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,616 | 14,946 | 0 |
 | `sym_early` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,616 | 14,946 | 0 |
@@ -1128,21 +1128,21 @@ burst16 원자료 (`runs/burst16.jsonl`) · 4개 요청 · 배치 1 · 요청당
 | `torch_early-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,616 | 14,946 | 0 |
 | `sym_early-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,616 | 14,946 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 입력 먼저 전송 후 선읽기 · q1 | 2 / 6 | 0.994 | 0.978 | 1.007 |
-| 입력 먼저 전송 후 선읽기 · q2 | 3 / 6 | 0.997 | 0.898 | 1.077 |
-| 입력 먼저 전송 후 선읽기 · q4 | 3 / 6 | 1.032 | 0.715 | 1.362 |
-| 입력 먼저 전송 후 선읽기 · q8 | 2 / 6 | 0.956 | 0.848 | 1.058 |
-| 입력 먼저 전송 후 선읽기 · q16 | 3 / 6 | 0.996 | 0.857 | 1.219 |
+| Send input first, then prefetch · q1 | 2 / 6 | 0.994 | 0.978 | 1.007 |
+| Send input first, then prefetch · q2 | 3 / 6 | 0.997 | 0.898 | 1.077 |
+| Send input first, then prefetch · q4 | 3 / 6 | 1.032 | 0.715 | 1.362 |
+| Send input first, then prefetch · q8 | 2 / 6 | 0.956 | 0.848 | 1.058 |
+| Send input first, then prefetch · q16 | 3 / 6 | 0.996 | 0.857 | 1.219 |
 
-### 8K · 2개씩 배치
+### 8K · batch size 2
 
-batch8 원자료 (`runs/batch8.jsonl`) · 4개 요청 · 배치 2 · 요청당 17토큰 · 6라운드
+batch8 raw data (`runs/batch8.jsonl`) · 4 requests · batch size 2 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 1 | 20.28 | 48.36 | 212.5 / 262.4 | 190.6 / 256.7 | 292.7 | 3,342.4 / 3,452.6 |
 | `sym_early` | 1 | 20.16 | 48.67 | 212.8 / 266.8 | 190.7 / 252.6 | 282.3 | 3,343.4 / 3,438.6 |
@@ -1155,7 +1155,7 @@ batch8 원자료 (`runs/batch8.jsonl`) · 4개 요청 · 배치 2 · 요청당 1
 | `torch_early-q16` | 16 | 42.84 | 20.85 | 212.8 / 258.3 | 28.9 / 217.0 | 878.4 | 1,234.0 / 1,891.0 |
 | `sym_early-q16` | 16 | 39.21 | 23.03 | 212.7 / 262.5 | 34.4 / 226.2 | 1,081.7 | 1,385.4 / 2,269.8 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early` | 17 | 19,787.62 | 6.61 | 1,164.30 | 12,631 | 14,966 | 0 |
 | `sym_early` | 17 | 19,787.62 | 6.61 | 1,164.30 | 12,631 | 14,966 | 0 |
@@ -1168,21 +1168,21 @@ batch8 원자료 (`runs/batch8.jsonl`) · 4개 요청 · 배치 2 · 요청당 1
 | `torch_early-q16` | 2 | 2,322.00 | 4.50 | 72.70 | 12,631 | 14,966 | 0 |
 | `sym_early-q16` | 2 | 2,322.00 | 4.50 | 72.70 | 12,631 | 14,966 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 입력 먼저 전송 후 선읽기 · q1 | 3 / 6 | 1.000 | 0.973 | 1.006 |
-| 고정 버퍼 GPU 상주 · q1 | 2 / 6 | 0.979 | 0.899 | 1.112 |
-| 입력 먼저 전송 후 선읽기 · q4 | 4 / 6 | 1.020 | 0.899 | 1.423 |
-| 입력 먼저 전송 후 선읽기 · q8 | 3 / 6 | 1.000 | 0.940 | 1.205 |
-| 입력 먼저 전송 후 선읽기 · q16 | 2 / 6 | 0.907 | 0.640 | 1.131 |
+| Send input first, then prefetch · q1 | 3 / 6 | 1.000 | 0.973 | 1.006 |
+| Keep fixed buffer on GPU · q1 | 2 / 6 | 0.979 | 0.899 | 1.112 |
+| Send input first, then prefetch · q4 | 4 / 6 | 1.020 | 0.899 | 1.423 |
+| Send input first, then prefetch · q8 | 3 / 6 | 1.000 | 0.940 | 1.205 |
+| Send input first, then prefetch · q16 | 2 / 6 | 0.907 | 0.640 | 1.131 |
 
 ### 8K · CUDA Graph
 
-graph8 원자료 (`runs/graph8.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+graph8 raw data (`runs/graph8.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_graph` | 1 | 18.80 | 52.05 | 213.6 / 329.8 | 207.2 / 227.3 | 294.6 | 3,563.2 / 3,676.4 |
 | `sym_graph` | 1 | 18.59 | 52.06 | 216.3 / 321.7 | 207.3 / 227.8 | 286.3 | 3,572.0 / 3,672.3 |
@@ -1197,7 +1197,7 @@ graph8 원자료 (`runs/graph8.jsonl`) · 4개 요청 · 배치 1 · 요청당 1
 | `torch_graph-q16` | 16 | 43.44 | 19.54 | 219.8 / 334.5 | 18.5 / 299.8 | 976.0 | 1,157.0 / 1,585.1 |
 | `sym_graph-q16` | 16 | 44.12 | 19.55 | 201.2 / 291.1 | 18.5 / 254.3 | 976.9 | 1,123.7 / 1,543.2 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_graph` | 17 | 19,787.62 | 6.61 | 1,164.30 | 10,190 | 10,244 | 0 |
 | `sym_graph` | 17 | 19,787.62 | 6.61 | 1,164.30 | 10,190 | 10,244 | 0 |
@@ -1212,22 +1212,22 @@ graph8 원자료 (`runs/graph8.jsonl`) · 4개 요청 · 배치 1 · 요청당 1
 | `torch_graph-q16` | 2 | 2,322.00 | 4.50 | 72.70 | 10,190 | 10,244 | 0 |
 | `sym_graph-q16` | 2 | 2,322.00 | 4.50 | 72.70 | 10,190 | 10,244 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 고정 주소로 복사 후 그래프 · q1 | 2 / 6 | 0.994 | 0.982 | 1.032 |
-| 고정 주소로 복사 후 그래프 · q2 | 1 / 6 | 0.993 | 0.955 | 1.001 |
-| 고정 주소로 복사 후 eager · q4 | 4 / 6 | 1.048 | 0.930 | 1.193 |
-| 고정 주소로 복사 후 그래프 · q4 | 3 / 6 | 1.000 | 0.973 | 1.029 |
-| 고정 주소로 복사 후 그래프 · q8 | 3 / 6 | 1.000 | 0.954 | 1.022 |
-| 고정 주소로 복사 후 그래프 · q16 | 5 / 6 | 1.016 | 0.982 | 1.078 |
+| Stage at fixed address, graph · q1 | 2 / 6 | 0.994 | 0.982 | 1.032 |
+| Stage at fixed address, graph · q2 | 1 / 6 | 0.993 | 0.955 | 1.001 |
+| Stage at fixed address, eager · q4 | 4 / 6 | 1.048 | 0.930 | 1.193 |
+| Stage at fixed address, graph · q4 | 3 / 6 | 1.000 | 0.973 | 1.029 |
+| Stage at fixed address, graph · q8 | 3 / 6 | 1.000 | 0.954 | 1.022 |
+| Stage at fixed address, graph · q16 | 5 / 6 | 1.016 | 0.982 | 1.078 |
 
-### 8K · PyTorch 고정 주소 전송
+### 8K · PyTorch fixed destination
 
-direct8 원자료 (`runs/direct8.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+direct8 raw data (`runs/direct8.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_direct` | 1 | 20.32 | 47.95 | 200.7 / 282.1 | 190.7 / 210.7 | 248.4 | 3,289.5 / 3,351.1 |
 | `torch_direct-q2` | 2 | 36.45 | 24.39 | 206.4 / 338.5 | 94.7 / 210.8 | 293.9 | 1,802.6 / 1,898.9 |
@@ -1236,7 +1236,7 @@ direct8 원자료 (`runs/direct8.jsonl`) · 4개 요청 · 배치 1 · 요청당
 | `torch_direct-q8` | 8 | 44.26 | 19.52 | 194.8 / 300.2 | 18.5 / 471.6 | 519.8 | 1,326.8 / 1,552.0 |
 | `torch_direct-q16` | 16 | 44.84 | 19.28 | 215.2 / 360.1 | 18.5 / 324.7 | 959.1 | 1,129.3 / 1,594.5 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_direct` | 17 | 19,787.62 | 6.61 | 1,164.30 | 10,199 | 10,266 | 0 |
 | `torch_direct-q2` | 9 | 10,472.62 | 6.47 | 582.12 | 10,199 | 10,266 | 0 |
@@ -1245,118 +1245,118 @@ direct8 원자료 (`runs/direct8.jsonl`) · 4개 요청 · 배치 1 · 요청당
 | `torch_direct-q8` | 3 | 3,486.38 | 5.62 | 145.48 | 10,199 | 10,266 | 0 |
 | `torch_direct-q16` | 2 | 2,322.00 | 4.50 | 72.70 | 10,199 | 10,266 | 0 |
 
-### 16K · GPU 상주와 CUDA Graph
+### 16K · GPU residency and CUDA Graphs
 
-hold16 원자료 (`runs/hold16.jsonl`) · 1개 요청 · 배치 1 · 요청당 17토큰 · 12라운드
+hold16 raw data (`runs/hold16.jsonl`) · 1 request · batch size 1 · output of 17 tokens per request · 12 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_held` | 1 | 17.17 | 50.81 | 178.4 / 179.4 | 37.0 / 101.8 | 108.6 | 991.4 / 1,286.0 |
 | `sym_held` | 1 | 17.64 | 49.02 | 178.7 / 180.5 | 35.0 / 103.3 | 110.2 | 963.9 / 1,264.5 |
 | `torch_heldgraph` | 1 | 33.64 | 20.42 | 178.5 / 179.6 | 20.5 / 20.6 | 20.9 | 505.3 / 506.9 |
 | `sym_heldgraph` | 1 | 33.67 | 20.40 | 178.3 / 180.1 | 20.5 / 20.6 | 20.9 | 504.7 / 507.6 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_held` | 1 | 2,310.75 | 0.00 | 0.00 | 12,364 | 12,656 | 0 |
 | `sym_held` | 1 | 2,310.75 | 0.00 | 0.00 | 12,364 | 12,656 | 0 |
 | `torch_heldgraph` | 1 | 2,310.75 | 0.00 | 0.00 | 12,364 | 12,656 | 0 |
 | `sym_heldgraph` | 1 | 2,310.75 | 0.00 | 0.00 | 12,364 | 12,656 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| GPU 상주 후 eager · q1 | 8 / 12 | 1.034 | 0.574 | 1.362 |
-| GPU 상주 후 그래프 · q1 | 7 / 12 | 1.001 | 0.996 | 1.004 |
+| Resident, eager · q1 | 8 / 12 | 1.034 | 0.574 | 1.362 |
+| Resident, graph · q1 | 7 / 12 | 1.001 | 0.996 | 1.004 |
 
-### 16K · 22개 상주 · 배치 1 교차 검증
+### 16K · 22 layers resident · batch size 1 repeat
 
-pair16hot 원자료 (`runs/pair16hot.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 16라운드
+pair16hot raw data (`runs/pair16hot.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 16 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h22` | 1 | 17.36 | 55.08 | 247.9 / 393.8 | 216.4 / 332.5 | 396.9 | 3,837.5 / 4,330.9 |
 | `sym_r1h22` | 1 | 17.17 | 55.75 | 245.6 / 393.5 | 215.9 / 342.3 | 413.4 | 3,903.3 / 4,327.1 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h22` | 17 | 16,723.31 | 2.57 | 900.79 | 13,709 | 13,950 | 0 |
 | `sym_r1h22` | 17 | 16,723.31 | 2.57 | 900.79 | 13,709 | 13,950 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 분산 22개 상주, 1개 레이어씩 · q1 | 6 / 16 | 0.964 | 0.858 | 1.212 |
+| Distribute 22 layers, 1 layer per group · q1 | 6 / 16 | 0.964 | 0.858 | 1.212 |
 
-### 16K · 배치 2 · 16토큰씩 교차 검증
+### 16K · batch size 2 · paired check at 16 tokens
 
-pair16 원자료 (`runs/pair16.jsonl`) · 4개 요청 · 배치 2 · 요청당 17토큰 · 16라운드
+pair16 raw data (`runs/pair16.jsonl`) · 4 requests · batch size 2 · output of 17 tokens per request · 16 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_slab-q16` | 16 | 27.29 | 29.77 | 436.6 / 586.2 | 41.4 / 512.9 | 1,414.4 | 2,070.2 / 3,139.3 |
 | `sym_slab-q16` | 16 | 26.47 | 31.00 | 432.5 / 586.8 | 39.5 / 513.2 | 1,402.2 | 1,930.4 / 2,787.9 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_slab-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,874 | 12,890 | 0 |
 | `sym_slab-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,874 | 12,890 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 고정 버퍼와 변경분 저장 · q16 | 9 / 16 | 1.030 | 0.796 | 1.229 |
+| Fixed capacity and incremental writes · q16 | 9 / 16 | 1.030 | 0.796 | 1.229 |
 
-### 16K · 배치 2 · 8토큰씩 교차 검증
+### 16K · batch size 2 · paired check at 8 tokens
 
-pair16q8 원자료 (`runs/pair16q8.jsonl`) · 4개 요청 · 배치 2 · 요청당 17토큰 · 16라운드
+pair16q8 raw data (`runs/pair16q8.jsonl`) · 4 requests · batch size 2 · output of 17 tokens per request · 16 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_slab-q8` | 8 | 24.07 | 35.04 | 436.8 / 585.4 | 42.5 / 757.0 | 935.1 | 2,527.0 / 3,019.3 |
 | `sym_slab-q8` | 8 | 23.45 | 36.19 | 437.4 / 585.9 | 43.9 / 804.4 | 969.8 | 2,582.6 / 3,067.0 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_slab-q8` | 3 | 6,942.38 | 5.62 | 289.48 | 12,874 | 12,890 | 0 |
 | `sym_slab-q8` | 3 | 6,942.38 | 5.62 | 289.48 | 12,874 | 12,890 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 고정 버퍼와 변경분 저장 · q8 | 9 / 16 | 1.009 | 0.877 | 1.113 |
+| Fixed capacity and incremental writes · q8 | 9 / 16 | 1.009 | 0.877 | 1.113 |
 
-### 8K · 32토큰씩 교차 검증
+### 8K · paired check at 32 tokens per turn
 
-pair8q32 원자료 (`runs/pair8q32.jsonl`) · 4개 요청 · 배치 1 · 요청당 33토큰 · 16라운드
+pair8q32 raw data (`runs/pair8q32.jsonl`) · 4 requests · batch size 1 · output of 33 tokens per request · 16 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early-q32` | 32 | 20.52 | 48.15 | 215.0 / 316.5 | 33.0 / 111.3 | 5,247.7 | 4,025.1 / 6,833.9 |
 | `sym_early-q32` | 32 | 21.93 | 44.66 | 214.6 / 339.6 | 29.0 / 111.5 | 4,796.4 | 3,893.4 / 6,659.6 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_early-q32` | 2 | 2,326.50 | 4.50 | 36.42 | 10,189 | 11,368 | 0 |
 | `sym_early-q32` | 2 | 2,326.50 | 4.50 | 36.42 | 10,189 | 11,368 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 입력 먼저 전송 후 선읽기 · q32 | 11 / 16 | 1.028 | 0.913 | 1.257 |
+| Send input first, then prefetch · q32 | 11 / 16 | 1.028 | 0.913 | 1.257 |
 
-### 8K · 고정 출력 버퍼 실험 패치
+### 8K · fixed output buffer · prototype
 
-slots8 원자료 (`runs/slots8.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 8라운드
+slots8 raw data (`runs/slots8.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 8 rounds
 
-이 표의 Sym 직접 전송은 [고정 출력 버퍼 실험 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)를 사용했다. #307에 들어 있지 않은 기능이다.
+Direct Sym transfers here use an [experimental output-buffer patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch) applied locally to #307.
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_into` | 1 | 20.20 | 47.97 | 200.0 / 329.1 | 191.0 / 211.0 | 293.8 | 3,305.2 / 3,399.0 |
 | `sym_into` | 1 | 20.25 | 48.04 | 205.8 / 289.0 | 191.2 / 211.5 | 252.5 | 3,295.4 / 3,362.7 |
@@ -1367,7 +1367,7 @@ slots8 원자료 (`runs/slots8.jsonl`) · 4개 요청 · 배치 1 · 요청당 1
 | `torch_stage-q4` | 4 | 41.30 | 20.99 | 215.2 / 327.0 | 19.2 / 269.6 | 348.6 | 1,543.2 / 1,670.2 |
 | `sym_stage-q4` | 4 | 41.24 | 20.98 | 213.2 / 328.5 | 19.2 / 269.9 | 335.6 | 1,548.0 / 1,671.5 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_into` | 17 | 19,787.62 | 6.61 | 1,164.30 | 10,199 | 10,266 | 0 |
 | `sym_into` | 17 | 19,787.62 | 6.61 | 1,164.30 | 10,199 | 10,266 | 0 |
@@ -1378,22 +1378,22 @@ slots8 원자료 (`runs/slots8.jsonl`) · 4개 요청 · 배치 1 · 요청당 1
 | `torch_stage-q4` | 5 | 5,815.12 | 6.19 | 291.02 | 11,357 | 11,426 | 0 |
 | `sym_stage-q4` | 5 | 5,815.12 | 6.19 | 291.02 | 11,357 | 11,426 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 고정 주소 2개로 직접 전송 · q1 | 4 / 8 | 1.002 | 0.995 | 1.013 |
-| 새 버퍼에서 고정 주소로 복사 · q1 | 2 / 8 | 0.991 | 0.979 | 1.004 |
-| 고정 주소 2개로 직접 전송 · q4 | 4 / 8 | 0.997 | 0.952 | 1.040 |
-| 새 버퍼에서 고정 주소로 복사 · q4 | 5 / 8 | 1.000 | 0.985 | 1.019 |
+| Restore into two fixed buffers · q1 | 4 / 8 | 1.002 | 0.995 | 1.013 |
+| Stage from a new buffer · q1 | 2 / 8 | 0.991 | 0.979 | 1.004 |
+| Restore into two fixed buffers · q4 | 4 / 8 | 0.997 | 0.952 | 1.040 |
+| Stage from a new buffer · q4 | 5 / 8 | 1.000 | 0.985 | 1.019 |
 
-### 16K · 고정 출력 버퍼 실험 패치
+### 16K · fixed output buffer · prototype
 
-slots16 원자료 (`runs/slots16.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 8라운드
+slots16 raw data (`runs/slots16.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 8 rounds
 
-이 표의 Sym 직접 전송은 [고정 출력 버퍼 실험 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)를 사용했다. #307에 들어 있지 않은 기능이다.
+Direct Sym transfers here use an [experimental output-buffer patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch) applied locally to #307.
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_into` | 1 | 10.40 | 95.06 | 320.4 / 457.4 | 379.0 / 395.0 | 402.1 | 6,428.0 / 6,566.1 |
 | `sym_into` | 1 | 10.34 | 95.64 | 324.7 / 468.2 | 379.7 / 396.8 | 421.2 | 6,438.6 / 6,618.6 |
@@ -1404,7 +1404,7 @@ slots16 원자료 (`runs/slots16.jsonl`) · 4개 요청 · 배치 1 · 요청당
 | `torch_stage-q4` | 4 | 29.77 | 28.00 | 343.6 / 498.7 | 23.0 / 431.9 | 454.9 | 2,130.2 / 2,312.5 |
 | `sym_stage-q4` | 4 | 29.58 | 28.23 | 342.9 / 498.4 | 23.5 / 430.0 | 451.2 | 2,140.1 / 2,316.0 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_into` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,632 | 12,698 | 0 |
 | `sym_into` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,632 | 12,698 | 0 |
@@ -1415,22 +1415,22 @@ slots16 원자료 (`runs/slots16.jsonl`) · 4개 요청 · 배치 1 · 요청당
 | `torch_stage-q4` | 5 | 11,575.12 | 6.19 | 579.02 | 14,942 | 15,010 | 0 |
 | `sym_stage-q4` | 5 | 11,575.12 | 6.19 | 579.02 | 14,942 | 15,010 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 고정 주소 2개로 직접 전송 · q1 | 3 / 8 | 0.997 | 0.985 | 1.004 |
-| 새 버퍼에서 고정 주소로 복사 · q1 | 5 / 8 | 1.001 | 0.989 | 1.007 |
-| 고정 주소 2개로 직접 전송 · q4 | 1 / 8 | 0.999 | 0.981 | 1.005 |
-| 새 버퍼에서 고정 주소로 복사 · q4 | 2 / 8 | 0.996 | 0.980 | 1.006 |
+| Restore into two fixed buffers · q1 | 3 / 8 | 0.997 | 0.985 | 1.004 |
+| Stage from a new buffer · q1 | 5 / 8 | 1.001 | 0.989 | 1.007 |
+| Restore into two fixed buffers · q4 | 1 / 8 | 0.999 | 0.981 | 1.005 |
+| Stage from a new buffer · q4 | 2 / 8 | 0.996 | 0.980 | 1.006 |
 
-### 16K · 배치 2 · 고정 출력 버퍼 실험 패치
+### 16K · batch size 2 · fixed output prototype
 
-slotsbatch16 원자료 (`runs/slotsbatch16.jsonl`) · 4개 요청 · 배치 2 · 요청당 17토큰 · 8라운드
+slotsbatch16 raw data (`runs/slotsbatch16.jsonl`) · 4 requests · batch size 2 · output of 17 tokens per request · 8 rounds
 
-이 표의 Sym 직접 전송은 [고정 출력 버퍼 실험 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)를 사용했다. #307에 들어 있지 않은 기능이다.
+Direct Sym transfers here use an [experimental output-buffer patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch) applied locally to #307.
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_single` | 1 | 9.13 | 107.20 | 437.4 / 584.6 | 428.9 / 431.8 | 508.0 | 7,333.6 / 7,465.3 |
 | `sym_single` | 1 | 9.13 | 107.26 | 438.3 / 586.0 | 429.1 / 429.8 | 508.7 | 7,343.7 / 7,455.9 |
@@ -1445,7 +1445,7 @@ slotsbatch16 원자료 (`runs/slotsbatch16.jsonl`) · 4개 요청 · 배치 2 ·
 | `torch_single-q16` | 16 | 38.48 | 18.46 | 437.2 / 585.8 | 25.2 / 507.2 | 807.2 | 1,468.2 / 1,769.9 |
 | `sym_single-q16` | 16 | 38.47 | 18.47 | 437.7 / 585.8 | 25.2 / 507.6 | 806.5 | 1,469.1 / 1,768.7 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_single` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,882 | 12,932 | 0 |
 | `sym_single` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,882 | 12,932 | 0 |
@@ -1460,24 +1460,24 @@ slotsbatch16 원자료 (`runs/slotsbatch16.jsonl`) · 4개 요청 · 배치 2 ·
 | `torch_single-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,882 | 12,932 | 0 |
 | `sym_single-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,882 | 12,932 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 고정 주소 1개로 직접 전송 후 그래프 · q1 | 1 / 8 | 0.999 | 0.995 | 1.001 |
-| 고정 주소 1개로 직접 전송 후 그래프 · q2 | 2 / 8 | 0.999 | 0.998 | 1.001 |
-| 고정 주소 1개로 직접 전송 후 그래프 · q4 | 3 / 8 | 1.000 | 0.995 | 1.006 |
-| 고정 주소 1개로 직접 전송 후 eager · q8 | 5 / 8 | 1.060 | 0.955 | 1.177 |
-| 고정 주소 1개로 직접 전송 후 그래프 · q8 | 1 / 8 | 0.999 | 0.994 | 1.002 |
-| 고정 주소 1개로 직접 전송 후 그래프 · q16 | 3 / 8 | 1.000 | 0.998 | 1.001 |
+| Restore into one buffer, graph · q1 | 1 / 8 | 0.999 | 0.995 | 1.001 |
+| Restore into one buffer, graph · q2 | 2 / 8 | 0.999 | 0.998 | 1.001 |
+| Restore into one buffer, graph · q4 | 3 / 8 | 1.000 | 0.995 | 1.006 |
+| Restore into one buffer, eager · q8 | 5 / 8 | 1.060 | 0.955 | 1.177 |
+| Restore into one buffer, graph · q8 | 1 / 8 | 0.999 | 0.994 | 1.002 |
+| Restore into one buffer, graph · q16 | 3 / 8 | 1.000 | 0.998 | 1.001 |
 
-### 16K · 고정 출력 버퍼 실험 패치 재검증
+### 16K · fixed output prototype · repeat
 
-slots16r 원자료 (`runs/slots16r.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 8라운드
+slots16r raw data (`runs/slots16r.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 8 rounds
 
-이 표의 Sym 직접 전송은 [고정 출력 버퍼 실험 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)를 사용했다. #307에 들어 있지 않은 기능이다.
+Direct Sym transfers here use an [experimental output-buffer patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch) applied locally to #307.
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_into` | 1 | 10.38 | 95.14 | 321.4 / 465.8 | 379.4 / 395.2 | 408.3 | 6,446.8 / 6,583.6 |
 | `sym_into` | 1 | 10.36 | 95.38 | 323.8 / 461.1 | 379.7 / 395.5 | 403.8 | 6,423.9 / 6,582.2 |
@@ -1488,7 +1488,7 @@ slots16r 원자료 (`runs/slots16r.jsonl`) · 4개 요청 · 배치 1 · 요청�
 | `torch_stage-q4` | 4 | 29.97 | 27.66 | 343.6 / 498.6 | 22.7 / 430.8 | 446.7 | 2,136.9 / 2,286.0 |
 | `sym_stage-q4` | 4 | 29.99 | 27.76 | 342.4 / 495.1 | 22.7 / 431.5 | 447.8 | 2,134.5 / 2,298.2 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_into` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,632 | 12,698 | 0 |
 | `sym_into` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,632 | 12,698 | 0 |
@@ -1499,20 +1499,20 @@ slots16r 원자료 (`runs/slots16r.jsonl`) · 4개 요청 · 배치 1 · 요청�
 | `torch_stage-q4` | 5 | 11,575.12 | 6.19 | 579.02 | 14,942 | 15,010 | 0 |
 | `sym_stage-q4` | 5 | 11,575.12 | 6.19 | 579.02 | 14,942 | 15,010 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 고정 주소 2개로 직접 전송 · q1 | 3 / 8 | 0.998 | 0.993 | 1.013 |
-| 새 버퍼에서 고정 주소로 복사 · q1 | 2 / 8 | 0.999 | 0.986 | 1.006 |
-| 고정 주소 2개로 직접 전송 · q4 | 1 / 8 | 0.998 | 0.985 | 1.002 |
-| 새 버퍼에서 고정 주소로 복사 · q4 | 3 / 8 | 0.996 | 0.985 | 1.010 |
+| Restore into two fixed buffers · q1 | 3 / 8 | 0.998 | 0.993 | 1.013 |
+| Stage from a new buffer · q1 | 2 / 8 | 0.999 | 0.986 | 1.006 |
+| Restore into two fixed buffers · q4 | 1 / 8 | 0.998 | 0.985 | 1.002 |
+| Stage from a new buffer · q4 | 3 / 8 | 0.996 | 0.985 | 1.010 |
 
 ### 16K · CUDA Graph
 
-graph16 원자료 (`runs/graph16.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+graph16 raw data (`runs/graph16.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_graph` | 1 | 9.67 | 102.30 | 336.3 / 483.6 | 408.0 / 423.0 | 430.9 | 6,893.8 / 7,043.3 |
 | `sym_graph` | 1 | 9.69 | 102.11 | 336.1 / 484.2 | 407.7 / 423.4 | 430.1 | 6,878.2 / 7,031.4 |
@@ -1527,7 +1527,7 @@ graph16 원자료 (`runs/graph16.jsonl`) · 4개 요청 · 배치 1 · 요청당
 | `torch_graph-q16` | 16 | 35.37 | 22.50 | 335.0 / 483.2 | 20.3 / 423.8 | 1,138.0 | 1,419.5 / 1,924.0 |
 | `sym_graph-q16` | 16 | 35.39 | 22.48 | 335.5 / 483.2 | 20.3 / 423.6 | 1,137.8 | 1,418.8 / 1,924.3 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_graph` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,623 | 12,676 | 0 |
 | `sym_graph` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,623 | 12,676 | 0 |
@@ -1542,22 +1542,22 @@ graph16 원자료 (`runs/graph16.jsonl`) · 4개 요청 · 배치 1 · 요청당
 | `torch_graph-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,623 | 12,676 | 0 |
 | `sym_graph-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,623 | 12,676 | 0 |
 
-같은 정책끼리 라운드별로 비교했다. 아래 배수는 PyTorch 소요 시간 ÷ Sym 소요 시간으로, 1을 넘으면 Sym이 빠르다.
+Each round pairs the same policy on both backends. The ratio is PyTorch time divided by Sym time. A value above one favors Sym.
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
-| 고정 주소로 복사 후 그래프 · q1 | 3 / 6 | 1.000 | 0.999 | 1.008 |
-| 고정 주소로 복사 후 그래프 · q2 | 4 / 6 | 1.000 | 0.997 | 1.005 |
-| 고정 주소로 복사 후 eager · q4 | 4 / 6 | 1.060 | 0.825 | 1.175 |
-| 고정 주소로 복사 후 그래프 · q4 | 3 / 6 | 1.000 | 0.996 | 1.001 |
-| 고정 주소로 복사 후 그래프 · q8 | 2 / 6 | 1.000 | 0.999 | 1.001 |
-| 고정 주소로 복사 후 그래프 · q16 | 1 / 6 | 1.000 | 0.999 | 1.013 |
+| Stage at fixed address, graph · q1 | 3 / 6 | 1.000 | 0.999 | 1.008 |
+| Stage at fixed address, graph · q2 | 4 / 6 | 1.000 | 0.997 | 1.005 |
+| Stage at fixed address, eager · q4 | 4 / 6 | 1.060 | 0.825 | 1.175 |
+| Stage at fixed address, graph · q4 | 3 / 6 | 1.000 | 0.996 | 1.001 |
+| Stage at fixed address, graph · q8 | 2 / 6 | 1.000 | 0.999 | 1.001 |
+| Stage at fixed address, graph · q16 | 1 / 6 | 1.000 | 0.999 | 1.013 |
 
-### 16K · PyTorch 고정 주소 전송
+### 16K · PyTorch fixed destination
 
-direct16 원자료 (`runs/direct16.jsonl`) · 4개 요청 · 배치 1 · 요청당 17토큰 · 6라운드
+direct16 raw data (`runs/direct16.jsonl`) · 4 requests · batch size 1 · output of 17 tokens per request · 6 rounds
 
-| 경로 | q | 토큰/초 | 디코드 ms/토큰 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 |
+| Path | q | Tokens/s | Decode ms/token | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_direct` | 1 | 10.54 | 93.81 | 316.7 / 452.5 | 373.9 / 388.7 | 396.1 | 6,298.1 / 6,458.5 |
 | `torch_direct-q2` | 2 | 19.53 | 47.38 | 316.3 / 451.3 | 185.7 / 387.9 | 396.3 | 3,342.9 / 3,483.7 |
@@ -1566,7 +1566,7 @@ direct16 원자료 (`runs/direct16.jsonl`) · 4개 요청 · 배치 1 · 요청�
 | `torch_direct-q8` | 8 | 36.13 | 22.37 | 316.6 / 451.2 | 20.7 / 526.8 | 620.3 | 1,637.1 / 1,882.8 |
 | `torch_direct-q16` | 16 | 36.69 | 21.94 | 316.3 / 449.6 | 20.3 / 390.7 | 1,102.0 | 1,366.4 / 1,854.2 |
 
-| 경로 | 복원 | 읽기 MiB | 쓰기 MiB | 디코드 읽기 MiB/토큰 | 피크 MiB | 최대 예약 MiB | 네이티브 MiB |
+| Path | Restores | Read MiB | Write MiB | Decode read MiB/token | Peak MiB | Peak reserved MiB | Native MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `torch_direct` | 17 | 39,371.62 | 6.61 | 2,316.30 | 12,632 | 12,698 | 0 |
 | `torch_direct-q2` | 9 | 20,840.62 | 6.47 | 1,158.12 | 12,632 | 12,698 | 0 |
@@ -1575,11 +1575,11 @@ direct16 원자료 (`runs/direct16.jsonl`) · 4개 요청 · 배치 1 · 요청�
 | `torch_direct-q8` | 3 | 6,942.38 | 5.62 | 289.48 | 12,632 | 12,698 | 0 |
 | `torch_direct-q16` | 2 | 4,626.00 | 4.50 | 144.70 | 12,632 | 12,698 | 0 |
 
-## 4K–16K · 시간차 도착과 캐시 미스
+## 4K–16K · staggered arrivals and misses
 
-arrival 원자료 (`runs/arrival.jsonl`) · 요청별 측정 (`arrival-requests.csv`) · 정책별 결과 (`arrival-results.csv`) · 라운드마다 6개 요청, 총 78개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+arrival raw data (`runs/arrival.jsonl`) · Per request (`arrival-requests.csv`) · Per policy (`arrival-results.csv`) · Each round has 6 requests and 78 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_early` | 12.39 | 680.8 / 930.2 | 386.4 / 785.6 | 978.7 | 5,337.5 / 6,666.6 | 93,022.88 | 1,201.22 |
 | `sym_early-q4` | 15.55 | 702.6 / 1,657.6 | 46.2 / 1,098.3 | 1,594.0 | 3,567.5 / 4,974.9 | 28,454.06 | 1,198.69 |
@@ -1590,7 +1590,7 @@ arrival 원자료 (`runs/arrival.jsonl`) · 요청별 측정 (`arrival-requests.
 | `torch_full` | 5.79 | 831.7 / 1,499.8 | 1,094.1 / 1,325.1 | 1,732.7 | 12,069.6 / 13,554.2 | 92,544.19 | 85,632.19 |
 | `torch_gate` | 16.39 | 1,685.4 / 3,325.5 | 60.1 / 187.0 | 730.4 | 2,736.1 / 3,779.6 | 6,936.19 | 0.00 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_early` | 76.0 | 75.0 | 0.0 | 0.0 | 296.8 / 778.3 | 64.77 | 11,462 |
 | `sym_early-q4` | 22.0 | 21.0 | 0.0 | 0.0 | 398.7 / 1,578.0 | 47.78 | 11,467 |
@@ -1601,7 +1601,7 @@ arrival 원자료 (`runs/arrival.jsonl`) · 요청별 측정 (`arrival-requests.
 | `torch_full` | 76.0 | 0.0 | 0.0 | 0.0 | 645.9 / 1,307.3 | 155.83 | 12,354 |
 | `torch_gate` | 4.0 | 0.0 | 0.0 | 72.0 | 1,560.4 / 3,157.6 | 41.86 | 11,334 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_early` | 978.7 | 0 | 0.0 | 15,308 | 0 |
 | `sym_early-q4` | 1,529.1 | 0 | 0.0 | 15,308 | 0 |
@@ -1612,18 +1612,18 @@ arrival 원자료 (`runs/arrival.jsonl`) · 요청별 측정 (`arrival-requests.
 | `torch_full` | 1,732.7 | 0 | 0.0 | 16,026 | 0 |
 | `torch_gate` | 675.2 | 0 | 0.0 | 12,394 | 2,205 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_early` | 2 / 6 | 0.949 | 0.908 | 1.098 |
 | `sym_early-q4` | 3 / 6 | 0.995 | 0.766 | 1.204 |
 | `sym_full` | 3 / 6 | 1.001 | 0.966 | 1.022 |
 | `sym_gate` | 1 / 6 | 0.926 | 0.844 | 1.114 |
 
-## 4K–16K · 첫 토큰 우선과 GPU 상주
+## 4K–16K · first-token priority and residency
 
-priority 원자료 (`runs/priority.jsonl`) · 요청별 측정 (`priority-requests.csv`) · 정책별 결과 (`priority-results.csv`) · 라운드마다 6개 요청, 총 78개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+priority raw data (`runs/priority.jsonl`) · Per request (`priority-requests.csv`) · Per policy (`priority-results.csv`) · Each round has 6 requests and 78 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_early-q4` | 15.38 | 700.5 / 1,385.8 | 54.8 / 1,109.0 | 1,308.3 | 3,588.6 / 5,355.7 | 28,454.06 | 1,198.69 |
 | `sym_hybrid` | 14.08 | 691.8 / 877.2 | 313.2 / 761.8 | 915.0 | 4,682.0 / 5,787.0 | 34,763.06 | 10.97 |
@@ -1632,7 +1632,7 @@ priority 원자료 (`runs/priority.jsonl`) · 요청별 측정 (`priority-reques
 | `torch_hybrid` | 15.15 | 655.6 / 866.3 | 286.4 / 728.9 | 827.5 | 4,151.0 / 5,257.9 | 34,763.06 | 10.97 |
 | `torch_priority-q4` | 15.95 | 594.0 / 757.2 | 50.8 / 1,090.2 | 1,295.8 | 3,789.0 / 5,357.8 | 30,204.98 | 1,198.97 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_early-q4` | 22.0 | 21.0 | 0.0 | 0.0 | 411.6 / 1,307.7 | 48.45 | 11,462 |
 | `sym_hybrid` | 20.0 | 0.0 | 1.0 | 57.0 | 289.1 / 700.4 | 54.33 | 13,013 |
@@ -1641,7 +1641,7 @@ priority 원자료 (`runs/priority.jsonl`) · 요청별 측정 (`priority-reques
 | `torch_hybrid` | 20.0 | 0.0 | 1.0 | 57.0 | 287.2 / 615.2 | 49.04 | 13,013 |
 | `torch_priority-q4` | 24.0 | 23.0 | 0.0 | 0.0 | 228.5 / 571.5 | 45.83 | 11,466 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_early-q4` | 1,215.7 | 0 | 0.0 | 15,308 | 0 |
 | `sym_hybrid` | 915.0 | 0 | 0.0 | 14,398 | 459 |
@@ -1650,19 +1650,19 @@ priority 원자료 (`runs/priority.jsonl`) · 요청별 측정 (`priority-reques
 | `torch_hybrid` | 827.5 | 0 | 0.0 | 14,398 | 459 |
 | `torch_priority-q4` | 1,258.4 | 0 | 0.0 | 12,998 | 1,844 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_early-q4` | 2 / 6 | 0.888 | 0.805 | 1.151 |
 | `sym_hybrid` | 1 / 6 | 0.904 | 0.826 | 1.053 |
 | `sym_priority-q4` | 3 / 6 | 0.974 | 0.823 | 1.384 |
 
-## 4K–16K · 종료 토큰에 따라 완료
+## 4K–16K · stop at EOS
 
-natural 원자료 (`runs/natural.jsonl`) · 요청별 측정 (`natural-requests.csv`) · 정책별 결과 (`natural-results.csv`) · 라운드마다 6개 요청, 총 393개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+natural raw data (`runs/natural.jsonl`) · Per request (`natural-requests.csv`) · Per policy (`natural-results.csv`) · Each round has 6 requests and 393 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 6개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 6 of 6.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_early` | 12.93 | 672.2 / 919.6 | 380.0 / 527.4 | 940.6 | 26,826.8 / 29,278.5 | 571,583.25 | 1,277.30 |
 | `sym_early-q4` | 19.52 | 701.6 / 1,526.2 | 53.6 / 1,115.5 | 1,700.9 | 17,600.9 / 21,735.5 | 154,182.80 | 1,277.16 |
@@ -1675,7 +1675,7 @@ natural 원자료 (`runs/natural.jsonl`) · 요청별 측정 (`natural-requests.
 | `torch_hybrid` | 15.77 | 684.8 / 881.7 | 316.3 / 495.0 | 867.5 | 22,094.6 / 25,728.7 | 213,084.28 | 23.91 |
 | `torch_priority-q4` | 20.24 | 582.3 / 730.6 | 49.0 / 1,055.3 | 1,489.2 | 16,903.0 / 20,644.9 | 154,783.83 | 1,276.88 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_early` | 391.0 | 373.0 | 0.0 | 0.0 | 299.9 / 791.1 | 74.37 | 12,402 |
 | `sym_early-q4` | 105.0 | 99.0 | 0.0 | 0.0 | 454.5 / 1,447.7 | 47.87 | 12,402 |
@@ -1688,7 +1688,7 @@ natural 원자료 (`runs/natural.jsonl`) · 요청별 측정 (`natural-requests.
 | `torch_hybrid` | 112.0 | 0.0 | 2.0 | 281.0 | 291.0 / 683.7 | 60.08 | 13,049 |
 | `torch_priority-q4` | 106.0 | 101.0 | 0.0 | 0.0 | 216.1 / 578.7 | 46.25 | 12,402 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_early` | 940.6 | 0 | 0.0 | 15,376 | 0 |
 | `sym_early-q4` | 1,361.0 | 0 | 0.0 | 15,376 | 0 |
@@ -1701,7 +1701,7 @@ natural 원자료 (`runs/natural.jsonl`) · 요청별 측정 (`natural-requests.
 | `torch_hybrid` | 865.1 | 0 | 0.0 | 14,448 | 402 |
 | `torch_priority-q4` | 1,382.4 | 0 | 0.0 | 15,376 | 0 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_early` | 3 / 6 | 0.996 | 0.972 | 1.040 |
 | `sym_early-q4` | 3 / 6 | 1.032 | 0.854 | 1.208 |
@@ -1709,13 +1709,13 @@ natural 원자료 (`runs/natural.jsonl`) · 요청별 측정 (`natural-requests.
 | `sym_hybrid` | 3 / 6 | 0.997 | 0.914 | 1.108 |
 | `sym_priority-q4` | 2 / 6 | 0.960 | 0.760 | 1.021 |
 
-## 4K–16K · 첫 토큰 우선과 상주 병행
+## 4K–16K · first-token priority with promotion
 
-responsive 원자료 (`runs/responsive.jsonl`) · 요청별 측정 (`responsive-requests.csv`) · 정책별 결과 (`responsive-results.csv`) · 라운드마다 6개 요청, 총 393개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+responsive raw data (`runs/responsive.jsonl`) · Per request (`responsive-requests.csv`) · Per policy (`responsive-results.csv`) · Each round has 6 requests and 393 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 6개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 6 of 6.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_front` | 15.93 | 525.3 / 733.9 | 320.2 / 504.8 | 1,619.2 | 22,942.5 / 25,741.0 | 216,609.19 | 24.19 |
 | `sym_hybrid` | 15.41 | 683.6 / 975.8 | 328.3 / 511.9 | 922.6 | 23,581.7 / 25,641.8 | 213,084.28 | 23.91 |
@@ -1724,7 +1724,7 @@ responsive 원자료 (`runs/responsive.jsonl`) · 요청별 측정 (`responsive-
 | `torch_hybrid` | 16.30 | 698.4 / 893.9 | 311.7 / 480.3 | 953.7 | 22,258.6 / 23,699.2 | 213,084.28 | 23.91 |
 | `torch_priority-q2` | 16.89 | 615.1 / 774.2 | 123.1 / 733.5 | 1,108.1 | 21,028.5 / 22,627.1 | 293,716.97 | 1,277.16 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_front` | 114.0 | 0.0 | 2.0 | 279.0 | 191.8 / 434.5 | 59.45 | 13,048 |
 | `sym_hybrid` | 112.0 | 0.0 | 2.0 | 281.0 | 306.7 / 832.9 | 61.59 | 13,048 |
@@ -1733,7 +1733,7 @@ responsive 원자료 (`runs/responsive.jsonl`) · 요청별 측정 (`responsive-
 | `torch_hybrid` | 112.0 | 0.0 | 2.0 | 281.0 | 333.2 / 679.8 | 58.01 | 13,048 |
 | `torch_priority-q2` | 201.0 | 192.0 | 0.0 | 0.0 | 246.4 / 568.3 | 55.97 | 12,402 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_front` | 1,619.2 | 0 | 0.0 | 13,804 | 1,045 |
 | `sym_hybrid` | 922.6 | 0 | 0.0 | 14,448 | 401 |
@@ -1742,19 +1742,19 @@ responsive 원자료 (`runs/responsive.jsonl`) · 요청별 측정 (`responsive-
 | `torch_hybrid` | 953.0 | 0 | 0.0 | 14,448 | 401 |
 | `torch_priority-q2` | 1,105.5 | 0 | 0.0 | 15,376 | 0 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_front` | 2 / 6 | 0.987 | 0.860 | 1.060 |
 | `sym_hybrid` | 1 / 6 | 0.941 | 0.911 | 1.029 |
 | `sym_priority-q2` | 3 / 6 | 1.009 | 0.973 | 1.111 |
 
-## 4K–16K · 첫 토큰 우선과 제한된 CUDA Graph
+## 4K–16K · first-token priority and limited graph coverage
 
-livegraph 원자료 (`runs/livegraph.jsonl`) · 요청별 측정 (`livegraph-requests.csv`) · 정책별 결과 (`livegraph-results.csv`) · 라운드마다 6개 요청, 총 393개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+livegraph raw data (`runs/livegraph.jsonl`) · Per request (`livegraph-requests.csv`) · Per policy (`livegraph-results.csv`) · Each round has 6 requests and 393 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 6개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 6 of 6.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_fixed-q4` | 15.07 | 722.2 / 897.9 | 66.7 / 1,266.3 | 1,717.6 | 21,369.5 / 25,637.9 | 154,783.83 | 1,276.88 |
 | `sym_graph-q4` | 17.76 | 709.6 / 908.4 | 47.0 / 1,187.3 | 1,668.0 | 19,557.7 / 21,751.2 | 154,783.83 | 1,276.88 |
@@ -1763,7 +1763,7 @@ livegraph 원자료 (`runs/livegraph.jsonl`) · 요청별 측정 (`livegraph-req
 | `torch_graph-q4` | 17.05 | 723.3 / 912.0 | 50.0 / 1,212.4 | 3,699.4 | 20,310.0 / 23,594.3 | 154,783.83 | 1,276.88 |
 | `torch_priority-q4` | 15.69 | 692.2 / 866.1 | 65.6 / 1,262.7 | 2,750.1 | 22,581.7 / 25,927.7 | 154,783.83 | 1,276.88 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_fixed-q4` | 106.0 | 101.0 | 0.0 | 0.0 | 288.7 / 648.0 | 62.85 | 14,753 |
 | `sym_graph-q4` | 106.0 | 101.0 | 0.0 | 0.0 | 259.9 / 642.4 | 53.00 | 14,753 |
@@ -1772,7 +1772,7 @@ livegraph 원자료 (`runs/livegraph.jsonl`) · 요청별 측정 (`livegraph-req
 | `torch_graph-q4` | 106.0 | 101.0 | 0.0 | 0.0 | 298.2 / 643.7 | 55.07 | 14,753 |
 | `torch_priority-q4` | 106.0 | 101.0 | 0.0 | 0.0 | 298.9 / 627.2 | 60.33 | 14,753 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_fixed-q4` | 1,519.0 | 0 | 50,961.7 | 17,770 | 0 |
 | `sym_graph-q4` | 1,228.5 | 144 | 50,961.7 | 17,770 | 0 |
@@ -1781,19 +1781,19 @@ livegraph 원자료 (`runs/livegraph.jsonl`) · 요청별 측정 (`livegraph-req
 | `torch_graph-q4` | 1,240.0 | 144 | 50,961.7 | 20,098 | 0 |
 | `torch_priority-q4` | 1,408.1 | 0 | 0.0 | 20,098 | 0 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_fixed-q4` | 3 / 6 | 1.011 | 0.933 | 1.179 |
 | `sym_graph-q4` | 4 / 6 | 1.061 | 0.960 | 1.102 |
 | `sym_priority-q4` | 5 / 6 | 1.030 | 0.909 | 1.099 |
 
-## 16K · 4요청 · 종료 후 공간 재배정
+## 16K · 4 requests · reassign space at EOS
 
-eos16 원자료 (`runs/eos16.jsonl`) · 요청별 측정 (`eos16-requests.csv`) · 정책별 결과 (`eos16-results.csv`) · 라운드마다 4개 요청, 총 279개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+eos16 raw data (`runs/eos16.jsonl`) · Per request (`eos16-requests.csv`) · Per policy (`eos16-results.csv`) · Each round has 4 requests and 279 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 4개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 4 of 4.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_elastic` | 19.24 | 240.7 / 385.5 | 186.6 / 317.9 | 439.9 | 13,827.6 / 16,414.9 | 221,793.61 | 19.58 |
 | `sym_flow` | 10.25 | 241.5 / 388.1 | 379.1 / 413.2 | 480.3 | 25,946.7 / 27,331.6 | 651,646.97 | 56.11 |
@@ -1802,7 +1802,7 @@ eos16 원자료 (`runs/eos16.jsonl`) · 요청별 측정 (`eos16-requests.csv`) 
 | `torch_flow` | 10.24 | 243.8 / 387.2 | 379.1 / 419.1 | 580.4 | 26,152.0 / 27,466.4 | 651,646.97 | 56.11 |
 | `torch_partition` | 18.28 | 257.4 / 387.7 | 190.0 / 317.7 | 404.1 | 14,483.2 / 16,296.3 | 259,104.92 | 21.82 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_elastic` | 238.0 | 0.0 | 2.0 | 43.0 | 144.9 / 289.5 | 51.33 | 13,747 |
 | `sym_flow` | 279.0 | 0.0 | 0.0 | 0.0 | 145.9 / 292.4 | 97.61 | 8,128 |
@@ -1811,7 +1811,7 @@ eos16 원자료 (`runs/eos16.jsonl`) · 요청별 측정 (`eos16-requests.csv`) 
 | `torch_flow` | 279.0 | 0.0 | 0.0 | 0.0 | 144.5 / 291.5 | 97.64 | 8,128 |
 | `torch_partition` | 279.0 | 0.0 | 0.0 | 0.0 | 145.0 / 291.5 | 54.10 | 13,747 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_elastic` | 379.6 | 0 | 0.0 | 13,950 | 899 |
 | `sym_flow` | 389.4 | 0 | 0.0 | 8,142 | 6,881 |
@@ -1820,19 +1820,19 @@ eos16 원자료 (`runs/eos16.jsonl`) · 요청별 측정 (`eos16-requests.csv`) 
 | `torch_flow` | 391.6 | 0 | 0.0 | 8,142 | 6,881 |
 | `torch_partition` | 386.4 | 0 | 0.0 | 13,950 | 899 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_elastic` | 4 / 6 | 1.057 | 0.891 | 1.149 |
 | `sym_flow` | 3 / 6 | 1.002 | 0.992 | 1.027 |
 | `sym_partition` | 2 / 6 | 0.967 | 0.800 | 1.088 |
 
-## 32K · 2요청 · 종료 후 공간 재배정
+## 32K · 2 requests · reassign space at EOS
 
-eos32 원자료 (`runs/eos32.jsonl`) · 요청별 측정 (`eos32-requests.csv`) · 정책별 결과 (`eos32-results.csv`) · 라운드마다 2개 요청, 총 125개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+eos32 raw data (`runs/eos32.jsonl`) · Per request (`eos32-requests.csv`) · Per policy (`eos32-results.csv`) · Each round has 2 requests and 125 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 2개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 2 of 2.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_elastic` | 12.11 | 282.6 / 377.1 | 188.2 / 201.7 | 293.8 | 9,458.7 / 11,292.5 | 217,968.61 | 10.69 |
 | `sym_flow` | 5.38 | 282.8 / 378.1 | 371.7 / 372.4 | 375.8 | 20,094.2 / 23,265.8 | 579,909.94 | 26.02 |
@@ -1841,7 +1841,7 @@ eos32 원자료 (`runs/eos32.jsonl`) · 요청별 측정 (`eos32-requests.csv`) 
 | `torch_flow` | 5.38 | 282.3 / 376.8 | 371.7 / 375.4 | 379.1 | 20,110.3 / 23,325.9 | 579,909.94 | 26.02 |
 | `torch_partition` | 10.37 | 282.7 / 378.1 | 188.1 / 201.1 | 291.1 | 10,606.1 / 12,446.9 | 294,585.33 | 13.01 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_elastic` | 92.0 | 0.0 | 1.0 | 34.0 | 94.2 / 189.0 | 80.87 | 13,012 |
 | `sym_flow` | 125.0 | 0.0 | 0.0 | 0.0 | 94.2 / 189.3 | 186.00 | 8,513 |
@@ -1850,7 +1850,7 @@ eos32 원자료 (`runs/eos32.jsonl`) · 요청별 측정 (`eos32-requests.csv`) 
 | `torch_flow` | 125.0 | 0.0 | 0.0 | 0.0 | 94.2 / 188.8 | 185.95 | 8,513 |
 | `torch_partition` | 125.0 | 0.0 | 0.0 | 0.0 | 94.1 / 189.4 | 94.94 | 13,012 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_elastic` | 293.8 | 0 | 0.0 | 13,698 | 1,151 |
 | `sym_flow` | 375.8 | 0 | 0.0 | 9,018 | 6,005 |
@@ -1859,53 +1859,53 @@ eos32 원자료 (`runs/eos32.jsonl`) · 요청별 측정 (`eos32-requests.csv`) 
 | `torch_flow` | 374.5 | 0 | 0.0 | 9,018 | 6,005 |
 | `torch_partition` | 283.4 | 0 | 0.0 | 13,698 | 1,151 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_elastic` | 3 / 6 | 1.023 | 0.890 | 1.113 |
 | `sym_flow` | 2 / 6 | 1.000 | 0.998 | 1.003 |
 | `sym_partition` | 1 / 6 | 0.977 | 0.961 | 1.026 |
 
-## 64K · 단일 요청 · 종료 토큰까지 생성
+## 64K · 1 request · run to EOS
 
-eos64 원자료 (`runs/eos64.jsonl`) · 요청별 측정 (`eos64-requests.csv`) · 정책별 결과 (`eos64-results.csv`) · 라운드마다 1개 요청, 총 10개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+eos64 raw data (`runs/eos64.jsonl`) · Per request (`eos64-requests.csv`) · Per policy (`eos64-results.csv`) · Each round has 1 request and 10 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 1개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 1 of 1.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_flow` | 2.72 | 371.2 / 381.3 | 367.1 / 375.9 | 375.9 | 3,677.1 / 3,764.0 | 92,429.16 | 5.62 |
 | `sym_partition` | 4.91 | 372.2 / 373.7 | 184.7 / 185.5 | 185.9 | 2,034.7 / 2,043.5 | 50,833.76 | 2.81 |
 | `torch_flow` | 2.73 | 371.4 / 373.7 | 366.1 / 368.3 | 368.4 | 3,666.3 / 3,668.6 | 92,429.16 | 5.62 |
 | `torch_partition` | 4.92 | 371.7 / 373.2 | 184.7 / 185.3 | 185.4 | 2,034.3 / 2,040.3 | 50,833.76 | 2.81 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_flow` | 10.0 | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 | 367.31 | 9,284 |
 | `sym_partition` | 10.0 | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 | 184.69 | 13,644 |
 | `torch_flow` | 10.0 | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 | 366.07 | 9,284 |
 | `torch_partition` | 10.0 | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 | 184.65 | 13,644 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_flow` | 375.9 | 0 | 0.0 | 9,312 | 5,711 |
 | `sym_partition` | 185.9 | 0 | 0.0 | 13,936 | 913 |
 | `torch_flow` | 368.4 | 0 | 0.0 | 9,312 | 5,711 |
 | `torch_partition` | 185.3 | 0 | 0.0 | 13,936 | 917 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_flow` | 2 / 6 | 0.997 | 0.975 | 1.019 |
 | `sym_partition` | 1 / 6 | 0.999 | 0.994 | 1.001 |
 
-## 16K · 종료 토큰과 전환 주기 조정 · 실험 패치
+## 16K · EOS and switching interval · prototype
 
-adapting16 원자료 (`runs/adapting16.jsonl`) · 요청별 측정 (`adapting16-requests.csv`) · 정책별 결과 (`adapting16-results.csv`) · 라운드마다 4개 요청, 총 279개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+adapting16 raw data (`runs/adapting16.jsonl`) · Per request (`adapting16-requests.csv`) · Per policy (`adapting16-results.csv`) · Each round has 4 requests and 279 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 4개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 4 of 4.
 
-모든 Sym 경로에서 [고정 출력 버퍼 실험 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)를 사용했다.
+Every Sym path here used the [experimental output-buffer patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch).
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_outonly-q4` | 21.74 | 308.4 / 448.7 | 46.4 / 645.3 | 904.0 | 10,803.0 / 15,324.3 | 172,802.53 | 55.12 |
 | `sym_ring-q4` | 29.43 | 305.9 / 447.6 | 29.8 / 453.0 | 826.2 | 8,924.2 / 10,564.9 | 172,802.53 | 55.12 |
@@ -1916,7 +1916,7 @@ adapting16 원자료 (`runs/adapting16.jsonl`) · 요청별 측정 (`adapting16-
 | `torch_ring-q6` | 29.75 | 309.2 / 448.0 | 27.1 / 496.8 | 1,238.0 | 8,501.9 / 9,852.3 | 119,077.73 | 54.28 |
 | `torch_tune-q6` | 25.28 | 306.2 / 449.4 | 30.4 / 403.0 | 618.1 | 10,174.9 / 11,239.4 | 219,634.03 | 55.69 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_outonly-q4` | 74.0 | 73.0 | 0.0 | 0.0 | 227.0 / 367.1 | 45.18 | 12,668 |
 | `sym_ring-q4` | 74.0 | 73.0 | 0.0 | 0.0 | 225.8 / 367.3 | 32.81 | 12,668 |
@@ -1927,7 +1927,7 @@ adapting16 원자료 (`runs/adapting16.jsonl`) · 요청별 측정 (`adapting16-
 | `torch_ring-q6` | 51.0 | 49.0 | 0.0 | 0.0 | 228.1 / 367.9 | 32.44 | 12,668 |
 | `torch_tune-q6` | 94.0 | 92.0 | 0.0 | 0.0 | 225.9 / 367.7 | 38.49 | 12,668 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_outonly-q4` | 588.7 | 0 | 0.0 | 12,730 | 929 |
 | `sym_ring-q4` | 310.3 | 144 | 0.0 | 12,730 | 925 |
@@ -1938,20 +1938,20 @@ adapting16 원자료 (`runs/adapting16.jsonl`) · 요청별 측정 (`adapting16-
 | `torch_ring-q6` | 409.3 | 144 | 0.0 | 12,730 | 925 |
 | `torch_tune-q6` | 407.5 | 144 | 0.0 | 12,730 | 929 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_outonly-q4` | 4 / 6 | 1.094 | 0.844 | 1.471 |
 | `sym_ring-q4` | 4 / 6 | 1.050 | 0.900 | 1.301 |
 | `sym_ring-q6` | 3 / 6 | 0.970 | 0.873 | 1.162 |
 | `sym_tune-q6` | 4 / 6 | 1.025 | 0.941 | 1.108 |
 
-## 4K–16K · 대기한 디코드 요청 우선 처리
+## 4K–16K · priority for delayed decodes
 
-fairness 원자료 (`runs/fairness.jsonl`) · 요청별 측정 (`fairness-requests.csv`) · 정책별 결과 (`fairness-results.csv`) · 라운드마다 6개 요청, 총 393개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+fairness raw data (`runs/fairness.jsonl`) · Per request (`fairness-requests.csv`) · Per policy (`fairness-results.csv`) · Each round has 6 requests and 393 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 6개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 6 of 6.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_fair` | 16.98 | 594.3 / 719.8 | 295.5 / 475.0 | 941.7 | 21,280.8 / 24,015.8 | 213,084.28 | 23.91 |
 | `sym_front` | 17.21 | 467.3 / 685.2 | 300.9 / 457.3 | 1,569.6 | 21,009.5 / 23,676.2 | 216,609.19 | 24.19 |
@@ -1960,7 +1960,7 @@ fairness 원자료 (`runs/fairness.jsonl`) · 요청별 측정 (`fairness-reques
 | `torch_front` | 15.80 | 465.7 / 699.9 | 317.8 / 493.4 | 1,560.8 | 22,410.3 / 24,455.3 | 216,609.19 | 24.19 |
 | `torch_hybrid` | 16.73 | 648.3 / 867.1 | 302.6 / 491.4 | 927.9 | 21,807.0 / 24,821.9 | 213,084.28 | 23.91 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_fair` | 112.0 | 0.0 | 2.0 | 281.0 | 218.2 / 527.4 | 55.75 | 13,048 |
 | `sym_front` | 114.0 | 0.0 | 2.0 | 279.0 | 142.1 / 402.0 | 54.97 | 13,048 |
@@ -1969,7 +1969,7 @@ fairness 원자료 (`runs/fairness.jsonl`) · 요청별 측정 (`fairness-reques
 | `torch_front` | 114.0 | 0.0 | 2.0 | 279.0 | 156.0 / 429.9 | 60.18 | 13,048 |
 | `torch_hybrid` | 112.0 | 0.0 | 2.0 | 281.0 | 255.7 / 621.5 | 56.57 | 13,049 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_fair` | 941.7 | 0 | 0.0 | 13,804 | 1,045 |
 | `sym_front` | 1,569.6 | 0 | 0.0 | 13,804 | 1,045 |
@@ -1978,21 +1978,21 @@ fairness 원자료 (`runs/fairness.jsonl`) · 요청별 측정 (`fairness-reques
 | `torch_front` | 1,560.8 | 0 | 0.0 | 13,804 | 1,045 |
 | `torch_hybrid` | 829.6 | 0 | 0.0 | 14,448 | 401 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_fair` | 2 / 6 | 0.977 | 0.887 | 1.062 |
 | `sym_front` | 5 / 6 | 1.083 | 0.948 | 1.162 |
 | `sym_hybrid` | 2 / 6 | 0.976 | 0.933 | 1.102 |
 
-## 4K–16K · 길이별 고정 주소 · 실험 패치
+## 4K–16K · fixed buffers by length · prototype
 
-mixedslots 원자료 (`runs/mixedslots.jsonl`) · 요청별 측정 (`mixedslots-requests.csv`) · 정책별 결과 (`mixedslots-results.csv`) · 라운드마다 6개 요청, 총 393개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+mixedslots raw data (`runs/mixedslots.jsonl`) · Per request (`mixedslots-requests.csv`) · Per policy (`mixedslots-results.csv`) · Each round has 6 requests and 393 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 6개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 6 of 6.
 
-모든 Sym 경로에서 [고정 출력 버퍼 실험 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)를 사용했다.
+Every Sym path here used the [experimental output-buffer patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch).
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_bank-q2` | 20.59 | 556.4 / 698.9 | 117.9 / 609.1 | 1,093.0 | 16,654.5 / 18,008.6 | 293,109.47 | 1,277.02 |
 | `sym_bank-q4` | 23.54 | 548.5 / 722.6 | 28.8 / 950.4 | 1,346.7 | 13,492.6 / 16,384.5 | 154,178.58 | 1,276.73 |
@@ -2003,7 +2003,7 @@ mixedslots 원자료 (`runs/mixedslots.jsonl`) · 요청별 측정 (`mixedslots-
 | `torch_home-q4` | 19.88 | 545.2 / 701.4 | 50.2 / 1,070.9 | 1,576.0 | 17,736.2 / 20,388.7 | 154,178.58 | 1,276.73 |
 | `torch_shift-q4` | 23.47 | 564.5 / 717.6 | 48.9 / 573.6 | 1,094.8 | 14,244.0 / 16,305.8 | 243,696.94 | 1,277.02 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_bank-q2` | 200.0 | 188.0 | 0.0 | 0.0 | 184.4 / 538.6 | 45.10 | 13,041 |
 | `sym_bank-q4` | 105.0 | 98.0 | 0.0 | 0.0 | 191.3 / 548.1 | 38.84 | 13,041 |
@@ -2014,7 +2014,7 @@ mixedslots 원자료 (`runs/mixedslots.jsonl`) · 요청별 측정 (`mixedslots-
 | `torch_home-q4` | 105.0 | 98.0 | 0.0 | 0.0 | 188.9 / 528.3 | 46.84 | 13,041 |
 | `torch_shift-q4` | 164.0 | 152.0 | 0.0 | 0.0 | 200.4 / 548.6 | 39.07 | 13,041 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_bank-q2` | 1,046.2 | 144 | 0.0 | 13,714 | 0 |
 | `sym_bank-q4` | 1,101.5 | 144 | 0.0 | 13,714 | 0 |
@@ -2025,86 +2025,86 @@ mixedslots 원자료 (`runs/mixedslots.jsonl`) · 요청별 측정 (`mixedslots-
 | `torch_home-q4` | 1,447.6 | 0 | 0.0 | 13,714 | 0 |
 | `torch_shift-q4` | 1,062.8 | 144 | 0.0 | 13,714 | 0 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_bank-q2` | 2 / 6 | 0.960 | 0.925 | 1.066 |
 | `sym_bank-q4` | 4 / 6 | 1.067 | 0.827 | 1.168 |
 | `sym_home-q4` | 3 / 6 | 0.989 | 0.835 | 1.163 |
 | `sym_shift-q4` | 0 / 6 | 0.883 | 0.748 | 0.980 |
 
-## 16K · 종료 후 공간 재배정 · 추가 12라운드
+## 16K · reassign space at EOS · 12 more rounds
 
-paireos16 원자료 (`runs/paireos16.jsonl`) · 요청별 측정 (`paireos16-requests.csv`) · 정책별 결과 (`paireos16-results.csv`) · 라운드마다 4개 요청, 총 279개 출력 토큰. 경로별로 12라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+paireos16 raw data (`runs/paireos16.jsonl`) · Per request (`paireos16-requests.csv`) · Per policy (`paireos16-results.csv`) · Each round has 4 requests and 279 output tokens in total. Each path ran for 12 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 4개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 4 of 4.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_elastic` | 17.48 | 248.7 / 388.6 | 193.8 / 338.3 | 510.0 | 14,188.2 / 17,257.5 | 221,793.61 | 19.58 |
 | `sym_partition` | 17.56 | 235.7 / 380.7 | 193.4 / 332.8 | 475.3 | 14,717.3 / 17,142.2 | 259,104.92 | 21.82 |
 | `torch_elastic` | 19.01 | 235.4 / 380.7 | 185.6 / 325.8 | 507.7 | 13,975.7 / 15,909.0 | 221,793.61 | 19.58 |
 | `torch_partition` | 18.11 | 236.7 / 380.8 | 192.5 / 326.5 | 513.5 | 14,373.6 / 17,134.2 | 259,104.92 | 21.82 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_elastic` | 238.0 | 0.0 | 2.0 | 43.0 | 156.0 / 294.0 | 56.64 | 13,747 |
 | `sym_partition` | 279.0 | 0.0 | 0.0 | 0.0 | 141.7 / 285.8 | 56.40 | 13,747 |
 | `torch_elastic` | 238.0 | 0.0 | 2.0 | 43.0 | 141.4 / 284.9 | 52.02 | 13,747 |
 | `torch_partition` | 279.0 | 0.0 | 0.0 | 0.0 | 143.5 / 285.0 | 54.63 | 13,747 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_elastic` | 375.8 | 0 | 0.0 | 13,950 | 934 |
 | `sym_partition` | 359.0 | 0 | 0.0 | 13,950 | 934 |
 | `torch_elastic` | 358.8 | 0 | 0.0 | 13,950 | 938 |
 | `torch_partition` | 378.4 | 0 | 0.0 | 13,950 | 927 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_elastic` | 5 / 12 | 0.962 | 0.776 | 1.262 |
 | `sym_partition` | 5 / 12 | 0.951 | 0.808 | 1.272 |
 
-## 64K · 두 번째 문서 · 종료 토큰까지 생성
+## 64K · second document · run to EOS
 
-eos64b 원자료 (`runs/eos64b.jsonl`) · 요청별 측정 (`eos64b-requests.csv`) · 정책별 결과 (`eos64b-results.csv`) · 라운드마다 1개 요청, 총 62개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+eos64b raw data (`runs/eos64b.jsonl`) · Per request (`eos64b-requests.csv`) · Per policy (`eos64b-results.csv`) · Each round has 1 request and 62 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 1개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 1 of 1.
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_flow` | 2.75 | 370.5 / 371.2 | 365.0 / 366.2 | 370.4 | 22,507.1 / 22,630.7 | 573,310.12 | 12.94 |
 | `sym_partition` | 5.35 | 370.1 / 370.8 | 184.0 / 184.9 | 186.4 | 11,594.6 / 11,602.4 | 291,274.24 | 6.47 |
 | `torch_flow` | 2.76 | 369.0 / 370.9 | 364.2 / 369.8 | 370.7 | 22,502.5 / 22,804.8 | 573,310.12 | 12.94 |
 | `torch_partition` | 5.37 | 368.6 / 371.0 | 183.4 / 184.2 | 184.8 | 11,538.4 / 11,575.4 | 291,274.24 | 6.47 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_flow` | 62.0 | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 | 362.88 | 9,284 |
 | `sym_partition` | 62.0 | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 | 184.00 | 13,644 |
 | `torch_flow` | 62.0 | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 | 362.96 | 9,284 |
 | `torch_partition` | 62.0 | 0.0 | 0.0 | 0.0 | 0.0 / 0.0 | 183.13 | 13,644 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_flow` | 365.9 | 0 | 0.0 | 9,312 | 5,711 |
 | `sym_partition` | 183.9 | 0 | 0.0 | 13,936 | 838 |
 | `torch_flow` | 365.7 | 0 | 0.0 | 9,312 | 5,711 |
 | `torch_partition` | 184.1 | 0 | 0.0 | 13,936 | 849 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_flow` | 3 / 6 | 0.999 | 0.994 | 1.020 |
 | `sym_partition` | 1 / 6 | 0.995 | 0.987 | 1.012 |
 
-## 16K · 그래프 72개와 선읽기 · 실험 패치
+## 16K · 72 graphs with prefetch · prototype
 
-bank16 원자료 (`runs/bank16.jsonl`) · 요청별 측정 (`bank16-requests.csv`) · 정책별 결과 (`bank16-results.csv`) · 라운드마다 4개 요청, 총 279개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+bank16 raw data (`runs/bank16.jsonl`) · Per request (`bank16-requests.csv`) · Per policy (`bank16-results.csv`) · Each round has 4 requests and 279 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 4개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 4 of 4.
 
-모든 Sym 경로에서 [고정 출력 버퍼 실험 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)를 사용했다.
+Every Sym path here used the [experimental output-buffer patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch).
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_fold-q4` | 35.60 | 322.4 / 475.7 | 22.0 / 336.7 | 342.8 | 7,190.1 / 8,018.2 | 172,802.53 | 55.12 |
 | `sym_fold-q6` | 39.70 | 320.1 / 476.3 | 21.4 / 431.4 | 448.2 | 6,418.9 / 7,096.5 | 119,077.73 | 54.28 |
@@ -2115,7 +2115,7 @@ bank16 원자료 (`runs/bank16.jsonl`) · 요청별 측정 (`bank16-requests.csv
 | `torch_unroll-q4` | 19.28 | 322.8 / 475.1 | 62.5 / 783.3 | 1,221.7 | 13,664.1 / 16,430.6 | 172,802.53 | 55.12 |
 | `torch_wait-q4` | 21.82 | 408.0 / 666.6 | 20.3 / 629.2 | 633.2 | 12,105.0 / 12,874.8 | 172,802.53 | 55.12 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_fold-q4` | 74.0 | 73.0 | 0.0 | 0.0 | 232.1 / 384.4 | 26.74 | 12,659 |
 | `sym_fold-q6` | 51.0 | 49.0 | 0.0 | 0.0 | 230.2 / 385.6 | 23.81 | 12,659 |
@@ -2126,7 +2126,7 @@ bank16 원자료 (`runs/bank16.jsonl`) · 요청별 측정 (`bank16-requests.csv
 | `torch_unroll-q4` | 74.0 | 73.0 | 0.0 | 0.0 | 232.2 / 384.3 | 50.89 | 12,659 |
 | `torch_wait-q4` | 74.0 | 0.0 | 0.0 | 0.0 | 245.0 / 500.8 | 44.07 | 12,655 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_fold-q4` | 342.3 | 261 | 169,824.2 | 12,708 | 858 |
 | `sym_fold-q6` | 448.2 | 261 | 113,991.6 | 12,708 | 785 |
@@ -2137,22 +2137,22 @@ bank16 원자료 (`runs/bank16.jsonl`) · 요청별 측정 (`bank16-requests.csv
 | `torch_unroll-q4` | 792.9 | 0 | 169,824.2 | 12,708 | 774 |
 | `torch_wait-q4` | 630.6 | 261 | 0.0 | 12,708 | 872 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_fold-q4` | 4 / 6 | 1.004 | 0.951 | 1.041 |
 | `sym_fold-q6` | 4 / 6 | 1.025 | 0.973 | 1.046 |
 | `sym_unroll-q4` | 4 / 6 | 1.063 | 0.919 | 1.436 |
 | `sym_wait-q4` | 0 / 6 | 0.978 | 0.958 | 0.998 |
 
-## 4K–16K · 캐시 미스와 같은 버퍼 재사용 · 실험 패치
+## 4K–16K · misses and buffer reuse · prototype
 
-mixedown 원자료 (`runs/mixedown.jsonl`) · 요청별 측정 (`mixedown-requests.csv`) · 정책별 결과 (`mixedown-results.csv`) · 라운드마다 6개 요청, 총 393개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+mixedown raw data (`runs/mixedown.jsonl`) · Per request (`mixedown-requests.csv`) · Per policy (`mixedown-results.csv`) · Each round has 6 requests and 393 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 6개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 6 of 6.
 
-모든 Sym 경로에서 [고정 출력 버퍼 실험 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)를 사용했다.
+Every Sym path here used the [experimental output-buffer patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch).
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_adaptive-q4` | 23.60 | 552.0 / 692.6 | 47.5 / 657.8 | 1,472.4 | 14,911.2 / 16,498.3 | 206,516.39 | 1,277.02 |
 | `sym_bank-q4` | 23.48 | 570.4 / 733.1 | 29.5 / 931.9 | 1,302.0 | 14,227.6 / 16,318.5 | 154,178.58 | 1,276.73 |
@@ -2167,7 +2167,7 @@ mixedown 원자료 (`runs/mixedown.jsonl`) · 요청별 측정 (`mixedown-reques
 | `torch_fill-q4` | 23.68 | 563.9 / 719.3 | 29.5 / 964.3 | 1,522.2 | 14,469.8 / 16,167.1 | 154,178.58 | 1,276.73 |
 | `torch_shift-q4` | 22.27 | 543.9 / 694.5 | 62.3 / 611.7 | 1,078.1 | 15,165.0 / 17,015.2 | 243,696.94 | 1,277.02 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_adaptive-q4` | 139.0 | 135.0 | 0.0 | 0.0 | 193.5 / 434.8 | 38.80 | 12,168 |
 | `sym_bank-q4` | 105.0 | 98.0 | 0.0 | 0.0 | 218.0 / 548.0 | 38.99 | 13,041 |
@@ -2182,7 +2182,7 @@ mixedown 원자료 (`runs/mixedown.jsonl`) · 요청별 측정 (`mixedown-reques
 | `torch_fill-q4` | 105.0 | 98.0 | 0.0 | 0.0 | 195.6 / 562.0 | 38.75 | 12,168 |
 | `torch_shift-q4` | 164.0 | 152.0 | 0.0 | 0.0 | 195.8 / 540.0 | 41.38 | 13,041 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_adaptive-q4` | 1,472.4 | 144 | 0.0 | 12,690 | 801 |
 | `sym_bank-q4` | 1,104.2 | 144 | 0.0 | 13,714 | 0 |
@@ -2197,7 +2197,7 @@ mixedown 원자료 (`runs/mixedown.jsonl`) · 요청별 측정 (`mixedown-reques
 | `torch_fill-q4` | 1,075.4 | 144 | 0.0 | 12,690 | 800 |
 | `torch_shift-q4` | 1,052.8 | 144 | 0.0 | 13,714 | 0 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_adaptive-q4` | 4 / 6 | 1.052 | 0.949 | 1.105 |
 | `sym_bank-q4` | 3 / 6 | 1.001 | 0.939 | 1.103 |
@@ -2206,17 +2206,17 @@ mixedown 원자료 (`runs/mixedown.jsonl`) · 요청별 측정 (`mixedown-reques
 | `sym_fill-q4` | 2 / 6 | 0.966 | 0.882 | 1.095 |
 | `sym_shift-q4` | 1 / 6 | 0.962 | 0.901 | 1.008 |
 
-## 4K–16K · 추가 호스트 계측 · 실험 패치
+## 4K–16K · host instrumentation · prototype
 
-phaseprobe 원자료 (`runs/phaseprobe.jsonl`) · 요청별 측정 (`phaseprobe-requests.csv`) · 정책별 결과 (`phaseprobe-results.csv`) · 라운드마다 6개 요청, 총 393개 출력 토큰. 경로별로 6라운드를 측정했다. 전송량은 실행 전체의 합계다. 시간은 ms다.
+phaseprobe raw data (`runs/phaseprobe.jsonl`) · Per request (`phaseprobe-requests.csv`) · Per policy (`phaseprobe-results.csv`) · Each round has 6 requests and 393 output tokens in total. Each path ran for 6 rounds. Transfer totals cover the entire trial. Times are in ms.
 
-요청당 최대 128토큰이다. 종료 토큰을 낸 요청은 6개였다.
+Generation stopped at EOS or 128 tokens. Requests reaching EOS numbered 6 of 6.
 
-[호스트 구간 진단](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/host-probe.csv)을 켠 별도 실행이다. 비계측 성능 표본과 분리했다.
+This separate run enabled [host probes](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/host-probe.csv). The primary performance sample excludes it.
 
-모든 Sym 경로에서 [고정 출력 버퍼 실험 패치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch)를 사용했다.
+Every Sym path here used the [experimental output-buffer patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch).
 
-| 정책 | 토큰/초 | TTFT p50 / p95 | ITL p50 / p95 | 최장 p95 | 완료 p50 / p95 | 읽기 MiB | 쓰기 MiB |
+| Policy | Tokens/s | TTFT p50 / p95 | ITL p50 / p95 | Longest gap p95 | Completion p50 / p95 | Read MiB | Write MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_adaptive-q4` | 24.08 | 579.3 / 760.5 | 49.0 / 616.4 | 1,558.4 | 14,518.0 / 17,341.0 | 206,516.39 | 1,277.02 |
 | `sym_bound-q4` | 22.13 | 570.1 / 717.9 | 62.9 / 635.3 | 1,118.0 | 15,212.4 / 18,104.7 | 243,696.94 | 1,277.02 |
@@ -2225,7 +2225,7 @@ phaseprobe 원자료 (`runs/phaseprobe.jsonl`) · 요청별 측정 (`phaseprobe-
 | `torch_bound-q4` | 21.53 | 565.3 / 726.4 | 67.0 / 708.0 | 1,105.7 | 15,830.3 / 17,999.4 | 243,696.94 | 1,277.02 |
 | `torch_shift-q4` | 22.09 | 551.9 / 707.1 | 63.5 / 635.6 | 1,118.1 | 15,258.6 / 17,632.1 | 243,696.94 | 1,277.02 |
 
-| 정책 | 복원 차례 | 선읽기 | 상주 전환 | 상주 디코드 토큰 | 첫 차례 전 대기 p50 / p95 | 디코드 ms/토큰 | 피크 MiB |
+| Policy | Restore turns | Prefetched | Promoted | Resident decode tokens | Queue p50 / p95 | Decode ms/token | Peak MiB |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | `sym_adaptive-q4` | 139.0 | 135.0 | 0.0 | 0.0 | 214.9 / 477.0 | 37.89 | 12,168 |
 | `sym_bound-q4` | 164.0 | 152.0 | 0.0 | 0.0 | 209.2 / 537.2 | 41.67 | 12,168 |
@@ -2234,7 +2234,7 @@ phaseprobe 원자료 (`runs/phaseprobe.jsonl`) · 요청별 측정 (`phaseprobe-
 | `torch_bound-q4` | 164.0 | 152.0 | 0.0 | 0.0 | 204.1 / 556.9 | 42.81 | 12,168 |
 | `torch_shift-q4` | 164.0 | 152.0 | 0.0 | 0.0 | 184.7 / 535.7 | 41.75 | 13,041 |
 
-| 정책 | 첫 간격 p95 | 그래프 재생 횟수 | 고정 주소로 추가 복사 MiB | 최대 예약 MiB | 종료 시 여유 최솟값 MiB |
+| Policy | First gap p95 | Graph replays | Extra staging MiB | Peak reserved MiB | Minimum free MiB at end |
 |:---|---:|---:|---:|---:|---:|
 | `sym_adaptive-q4` | 1,558.4 | 144 | 0.0 | 12,690 | 812 |
 | `sym_bound-q4` | 1,089.0 | 144 | 0.0 | 12,690 | 801 |
@@ -2243,17 +2243,17 @@ phaseprobe 원자료 (`runs/phaseprobe.jsonl`) · 요청별 측정 (`phaseprobe-
 | `torch_bound-q4` | 1,078.6 | 144 | 0.0 | 12,690 | 899 |
 | `torch_shift-q4` | 1,092.3 | 144 | 0.0 | 13,714 | 0 |
 
-| 정책 | Sym 우세 라운드 | 배수 p50 | 최솟값 | 최댓값 |
+| Policy | Sym wins | Ratio p50 | Minimum | Maximum |
 |:---|---:|---:|---:|---:|
 | `sym_adaptive-q4` | 4 / 6 | 1.021 | 0.879 | 1.120 |
 | `sym_bound-q4` | 4 / 6 | 1.020 | 0.980 | 1.066 |
 | `sym_shift-q4` | 4 / 6 | 1.020 | 0.951 | 1.130 |
 
-## CUDA Graph 준비 비용
+## CUDA Graph setup cost
 
-캡처는 준비·검증에 포함된다. 그래프 한 번에 배치 전체가 디코드된다. 회수 횟수는 준비·검증 시간을 한 실행의 중앙값 차이로 나누고 올림한 추정치다. 두 경로가 그래프를 함께 쓰거나 이득이 없으면 표시하지 않았다. [세부 수치](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/graph-costs.csv)
+Setup and validation include capture. One replay decodes the entire batch. The estimated break-even count divides setup and validation time by the difference in median trial times and rounds up. It is omitted if both paths share the graphs or replay saves no time. [Details](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/graph-costs.csv)
 
-| 실행 | 비교 전 | 비교 후 | 그래프 수 | 캡처 ms | 준비·검증 ms | 실행당 재생 | 회수 횟수 |
+| Run | Before | After | Graphs | Capture ms | Setup and checks ms | Replays per trial | Break-even trials |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | graph8 | `sym_fixed-q4` | `sym_graph-q4` | 16 | 439.9 | 1,043.9 | 64.0 | 1 |
 | graph8 | `torch_fixed-q4` | `torch_graph-q4` | 16 | 439.9 | 1,043.9 | 64.0 | 1 |
@@ -2290,15 +2290,15 @@ phaseprobe 원자료 (`runs/phaseprobe.jsonl`) · 요청별 측정 (`phaseprobe-
 | bank16 | `sym_unroll-q4` | `sym_fold-q4` | 72 | 1,997.2 | 4,325.6 | 261.0 | 1 |
 | bank16 | `torch_unroll-q4` | `torch_fold-q4` | 72 | 1,997.2 | 4,325.6 | 261.0 | 1 |
 
-## CUDA 추적
+## CUDA traces
 
-활동을 제출한 CPU 구간에 따라 GPU 활동을 분류한 값이다. 한 행의 전체 구간에 대한 누계이며, 시간은 ms다. 계측 오버헤드가 있어 주 성능 비교에서 제외했다. 커널과 전송은 동시에 실행될 수 있다.
+Each row aggregates GPU activities attributed to the CPU range that issued them. Times are in ms. The main performance sample excludes these instrumented trials. Kernels can overlap transfers.
 
 ### trace8
 
-Nsight Systems CUDA·NVTX (`runs/trace8.sqlite`) · CUDA 전송 (`trace8-copies.csv`) · 커널 (`trace8-kernels.csv`) · 구간별 집계 (`trace8-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/trace8.sqlite`) · CUDA copies (`trace8-copies.csv`) · Kernels (`trace8-kernels.csv`) · Stages (`trace8-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `sym_bind` | first | 2 | 2 | 91.260 | 93.260 | 0.000 | 0.000 | 100.235 |
 | `sym_bind` | decode | 8 | 6 | 366.609 | 279.818 | 0.000 | 0.000 | 189.328 |
@@ -2317,27 +2317,27 @@ Nsight Systems CUDA·NVTX (`runs/trace8.sqlite`) · CUDA 전송 (`trace8-copies.
 
 ### boundary16
 
-Nsight Systems CUDA·NVTX (`runs/boundary16.sqlite`) · CUDA 전송 (`boundary16-copies.csv`) · 커널 (`boundary16-kernels.csv`) · 구간별 집계 (`boundary16-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/boundary16.sqlite`) · CUDA copies (`boundary16-copies.csv`) · Kernels (`boundary16-kernels.csv`) · Stages (`boundary16-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `sym_full` | first | 2 | 2 | 183.154 | 186.814 | 0.000 | 25.350 | 164.557 |
 | `sym_full` | decode | 32 | 30 | 3,096.162 | 2,946.121 | 0.000 | 1,352.792 | 881.858 |
 
 ### boundary16r
 
-Nsight Systems CUDA·NVTX (`runs/boundary16r.sqlite`) · CUDA 전송 (`boundary16r-copies.csv`) · 커널 (`boundary16r-kernels.csv`) · 구간별 집계 (`boundary16r-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/boundary16r.sqlite`) · CUDA copies (`boundary16r-copies.csv`) · Kernels (`boundary16r-kernels.csv`) · Stages (`boundary16r-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `sym_full` | first | 2 | 2 | 182.324 | 185.917 | 0.000 | 24.090 | 161.197 |
 | `sym_full` | decode | 32 | 30 | 2,924.517 | 2,790.588 | 0.000 | 387.372 | 875.876 |
 
 ### pretrace8
 
-Nsight Systems CUDA·NVTX (`runs/pretrace8.sqlite`) · CUDA 전송 (`pretrace8-copies.csv`) · 커널 (`pretrace8-kernels.csv`) · 구간별 집계 (`pretrace8-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/pretrace8.sqlite`) · CUDA copies (`pretrace8-copies.csv`) · Kernels (`pretrace8-kernels.csv`) · Stages (`pretrace8-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `cold` | prefill | 0 | 0 | 0.000 | 0.000 | 0.000 | 6.153 | 1,253.603 |
 | `torch_view` | prefill | 1 | 0 | 45.807 | 0.000 | 0.000 | 6.079 | 50.203 |
@@ -2350,9 +2350,9 @@ Nsight Systems CUDA·NVTX (`runs/pretrace8.sqlite`) · CUDA 전송 (`pretrace8-c
 
 ### pretrace16
 
-Nsight Systems CUDA·NVTX (`runs/pretrace16.sqlite`) · CUDA 전송 (`pretrace16-copies.csv`) · 커널 (`pretrace16-kernels.csv`) · 구간별 집계 (`pretrace16-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/pretrace16.sqlite`) · CUDA copies (`pretrace16-copies.csv`) · Kernels (`pretrace16-kernels.csv`) · Stages (`pretrace16-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `cold` | prefill | 0 | 0 | 0.000 | 0.000 | 0.000 | 12.157 | 2,994.203 |
 | `torch_view` | prefill | 1 | 0 | 91.444 | 0.000 | 0.000 | 12.096 | 81.863 |
@@ -2365,9 +2365,9 @@ Nsight Systems CUDA·NVTX (`runs/pretrace16.sqlite`) · CUDA 전송 (`pretrace16
 
 ### grouptrace8
 
-Nsight Systems CUDA·NVTX (`runs/grouptrace8.sqlite`) · CUDA 전송 (`grouptrace8-copies.csv`) · 커널 (`grouptrace8-kernels.csv`) · 구간별 집계 (`grouptrace8-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/grouptrace8.sqlite`) · CUDA copies (`grouptrace8-copies.csv`) · Kernels (`grouptrace8-kernels.csv`) · Stages (`grouptrace8-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `sym_g3` | first | 24 | 2 | 92.254 | 0.368 | 64.624 | 0.000 | 88.884 |
 | `sym_g3` | decode | 104 | 6 | 370.719 | 0.044 | 129.629 | 0.000 | 154.829 |
@@ -2386,9 +2386,9 @@ Nsight Systems CUDA·NVTX (`runs/grouptrace8.sqlite`) · CUDA 전송 (`grouptrac
 
 ### trace64
 
-Nsight Systems CUDA·NVTX (`runs/trace64.sqlite`) · CUDA 전송 (`trace64-copies.csv`) · 커널 (`trace64-kernels.csv`) · 구간별 집계 (`trace64-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/trace64.sqlite`) · CUDA copies (`trace64-copies.csv`) · Kernels (`trace64-kernels.csv`) · Stages (`trace64-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r1h18` | first | 36 | 1 | 401.815 | 0.093 | 279.393 | 0.000 | 287.038 |
 | `torch_r1h18` | decode | 57 | 2 | 561.004 | 0.009 | 98.864 | 0.000 | 104.996 |
@@ -2407,9 +2407,9 @@ Nsight Systems CUDA·NVTX (`runs/trace64.sqlite`) · CUDA 전송 (`trace64-copie
 
 ### gap16
 
-Nsight Systems CUDA·NVTX (`runs/gap16.sqlite`) · CUDA 전송 (`gap16-copies.csv`) · 커널 (`gap16-kernels.csv`) · 구간별 집계 (`gap16-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/gap16.sqlite`) · CUDA copies (`gap16-copies.csv`) · Kernels (`gap16-kernels.csv`) · Stages (`gap16-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `torch_reuse` | first | 1 | 0 | 92.743 | 0.000 | 0.000 | 0.000 | 68.897 |
 | `torch_reuse` | decode | 0 | 0 | 0.000 | 0.000 | 0.000 | 0.000 | 327.154 |
@@ -2422,9 +2422,9 @@ Nsight Systems CUDA·NVTX (`runs/gap16.sqlite`) · CUDA 전송 (`gap16-copies.cs
 
 ### tracebatch16
 
-Nsight Systems CUDA·NVTX (`runs/tracebatch16.sqlite`) · CUDA 전송 (`tracebatch16-copies.csv`) · 커널 (`tracebatch16-kernels.csv`) · 구간별 집계 (`tracebatch16-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/tracebatch16.sqlite`) · CUDA copies (`tracebatch16-copies.csv`) · Kernels (`tracebatch16-kernels.csv`) · Stages (`tracebatch16-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `torch_r2h22` | first | 36 | 2 | 375.587 | 0.292 | 192.791 | 0.000 | 206.285 |
 | `torch_r2h22` | decode | 128 | 14 | 1,171.880 | 0.086 | 350.193 | 0.000 | 427.243 |
@@ -2437,9 +2437,9 @@ Nsight Systems CUDA·NVTX (`runs/tracebatch16.sqlite`) · CUDA 전송 (`tracebat
 
 ### traceslot8
 
-Nsight Systems CUDA·NVTX (`runs/traceslot8.sqlite`) · CUDA 전송 (`traceslot8-copies.csv`) · 커널 (`traceslot8-kernels.csv`) · 구간별 집계 (`traceslot8-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/traceslot8.sqlite`) · CUDA copies (`traceslot8-copies.csv`) · Kernels (`traceslot8-kernels.csv`) · Stages (`traceslot8-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `torch_into` | first | 4 | 4 | 189.013 | 0.751 | 88.854 | 0.000 | 178.906 |
 | `torch_into` | decode | 64 | 28 | 1,516.675 | 0.208 | 612.982 | 0.000 | 631.146 |
@@ -2452,9 +2452,9 @@ Nsight Systems CUDA·NVTX (`runs/traceslot8.sqlite`) · CUDA 전송 (`traceslot8
 
 ### traceslot16
 
-Nsight Systems CUDA·NVTX (`runs/traceslot16.sqlite`) · CUDA 전송 (`traceslot16-copies.csv`) · 커널 (`traceslot16-kernels.csv`) · 구간별 집계 (`traceslot16-stages.csv`)
+Nsight Systems CUDA and NVTX events (`runs/traceslot16.sqlite`) · CUDA copies (`traceslot16-copies.csv`) · Kernels (`traceslot16-kernels.csv`) · Stages (`traceslot16-stages.csv`)
 
-| 경로 | 구간 | 입력 복사 수 | 출력 복사 수 | H2D | D2H | H2D와 모델 커널 중첩 | 초기화 커널 | 모델 커널 |
+| Path | Phase | H2D copies | D2H copies | H2D | D2H | H2D overlap with model kernels | Cache init kernels | Model kernels |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `torch_into` | first | 4 | 4 | 378.151 | 0.754 | 213.800 | 0.000 | 283.403 |
 | `torch_into` | decode | 64 | 28 | 3,028.677 | 0.214 | 682.069 | 0.000 | 702.645 |

@@ -1,241 +1,241 @@
-# 전송과 할당에서 지연이 생긴 위치
+# Where time goes during prefill, restore and decode
 
-[자료 다운로드](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302) · [분석 보고서](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Results) · [전체 측정표](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Tables) · [측정 방법](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) · [구현](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations) · [재현](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction)
+[Downloads](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302) · [Full report](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Results) · [Optimization priorities](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Strategy) · [All measurements](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Tables) · [Methods](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) · [Implementation](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#implementations) · [Replay](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction)
 
-아래 파일 경로는 압축을 푼 `qwen-serving/` 기준이다. [전체 자료와 해시 검증 방법](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302)을 함께 제공한다.
+File paths refer to `qwen-serving/` inside the [English archive](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302).
 
-## 1. 첫 토큰까지의 비용
+## 1. First-token cost
 
-16K에서 원본 프롬프트를 전부 계산하면 중앙값 2,979.99ms가 걸렸다. CPU 접두사에 적중하면 같은 질문에서 Sym #307의 193.69ms와 PyTorch 뷰 방식의 194.07ms까지 줄었다. 가중치는 모두 GPU에 이미 적재된 상태다. 두 구현 모두 접두사 계산을 건너뛰므로 이 차이는 캐시 적중 효과다. 접두사를 한 번만 사용한다면 처음에 들인 접두사 계산과 저장 비용을 회수할 수 없다.
+At 16K, recomputing the full prompt took a median 2,979.99 ms. On the same questions a CPU prefix hit took 193.69 ms with Sym #307 and 194.07 ms with PyTorch views. Weights were already on the GPU. Both paths skip prefix computation. A prefix used only once cannot amortize its first build and export.
 
-Nsight로 확인한 단일 요청의 GPU 활동을 아래에 정리했다. 시간은 ms다. 커널 시간에는 제출 사이의 CPU 공백이 빠진다. 첫 토큰 응답 시간과 별도 측정이다.
+The table shows single-request GPU activity from Nsight in ms. Kernel times exclude gaps between host submissions. Wall-clock first-token latency was measured separately.
 
-| 접두사 | 복원 경로 | KV H2D | 초기화 커널 | 초기화 ms | 이후 32토큰 모델 커널 ms |
-|---|---|---:|---:|---:|---:|
-| 8K | PyTorch 뷰 | 45.81 | 72 | 6.08 | 50.20 |
+| Prefix | Restore | KV H2D | Init kernels | Init ms | Model kernels for 32-token suffix, ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 8K | PyTorch views | 45.81 | 72 | 6.08 | 50.20 |
 | 8K | Sym #307 | 45.81 | 72 | 6.42 | 49.92 |
-| 8K | Sym 직접 연결 | 45.80 | 0 | 0 | 49.09 |
-| 16K | PyTorch 뷰 | 91.44 | 72 | 12.10 | 81.86 |
+| 8K | Sym direct binding | 45.80 | 0 | 0 | 49.09 |
+| 16K | PyTorch views | 91.44 | 72 | 12.10 | 81.86 |
 | 16K | Sym #307 | 91.49 | 72 | 12.43 | 80.94 |
-| 16K | Sym 직접 연결 | 91.51 | 0 | 0 | 80.85 |
+| 16K | Sym direct binding | 91.51 | 0 | 0 | 80.85 |
 
-원본은 8K 프리필 추적 (`pretrace8-phases.csv`), 16K 프리필 추적 (`pretrace16-phases.csv`), [별도 타이밍](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/prefill.csv)에 있다.
+8K prefill trace (`pretrace8-phases.csv`) · 16K prefill trace (`pretrace16-phases.csv`) · [Uninstrumented measurements](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/prefill.csv)
 
-전치 뷰를 만들어도 Transformers 4.57.6의 `DynamicCache.from_legacy_cache`는 레이어의 비어 있는 키와 값에 각각 `torch.cat`을 적용한다. 36개 레이어에서 72번이다. 직접 연결하면 이 초기 복사를 없앨 수 있다. 다음 32토큰을 붙일 때의 72개 커널은 남는다. 기존 동적 갱신을 고정 버퍼에 쓰는 방식으로 바꾸면 이 두 번째 복사도 추가한 행 크기로 줄일 수 있다. 캐시 형식, 유효 길이, 스트림 수명을 명시적으로 처리해야 한다.
+With transposed views, Transformers 4.57.6 still calls `torch.cat` on each initially empty key and value in `DynamicCache.from_legacy_cache`. That is 72 calls across 36 layers. Direct binding removes this initial copy. Appending the 32-token suffix still runs 72 kernels. Writing into a fixed buffer can limit this second copy to the new rows. The cache must carry its layout and valid length and respect stream lifetimes.
 
-## 2. 제출과 복사 완료의 차이
+## 2. Submission and copy completion
 
-8K 접두사의 일부 또는 전체를 사용했다. 실제 모델 캐시의 마지막 한 행은 모든 레이어를 합쳐 144KiB다. 각 전송을 GPU 동기화로 분리하고 크기와 경로별로 40회 기록했다.
+The test copies part or all of a real 8K cache. One row across all layers occupies 144 KiB. Each size and path ran 40 times with GPU fences separating transfers.
 
-| 크기 | PyTorch 제출 μs | Sym 제출 μs | PyTorch 완료 ms | Sym 완료 ms |
-|---|---:|---:|---:|---:|
-| 한 토큰 | 17.78 | 96.62 | 0.040 | 0.108 |
-| 1개 레이어 32MiB | 31.04 | 104.77 | 1.327 | 1.388 |
-| 6개 레이어 192MiB | 35.72 | 119.22 | 7.706 | 7.795 |
-| 36개 레이어 1,152MiB | 44.50 | 203.60 | 45.995 | 46.140 |
+| Size | PyTorch submit μs | Sym submit μs | PyTorch completion ms | Sym completion ms |
+| --- | ---: | ---: | ---: | ---: |
+| One token | 17.78 | 96.62 | 0.040 | 0.108 |
+| 1 layer, 32 MiB | 31.04 | 104.77 | 1.327 | 1.388 |
+| 6 layers, 192 MiB | 35.72 | 119.22 | 7.706 | 7.795 |
+| 36 layers, 1,152 MiB | 44.50 | 203.60 | 45.995 | 46.140 |
 
-두 경로 모두 매번 새 GPU 출력을 만든다. Sym은 KV 형식과 고정 메모리, 범위, 전송 한도를 검사하고 완료 이벤트와 소유권을 관리한다. 이 구현은 최종적으로 같은 PyTorch 비동기 복사를 한 번 호출한다. 8K 전체 전송의 완료 시간 차이는 0.15ms 수준이다. 이때 72개 뷰를 일일이 전달하는 기존 Sym API를 쓰면 CPU 제출이 367.33μs, 텐서별 PyTorch 복사는 596.07μs였다. 비교 기준을 단일 블록 복사로 바꾸면 결과가 달라진다. 144KiB처럼 작은 단위는 반복 검증을 줄이고 제출을 묶는 효과가 크다.
+Both paths allocate fresh GPU output. Sym checks the KV format, pinned memory, bounds and transfer budget, manages a completion event and tracks ownership. The final operation is a single asynchronous PyTorch copy. At 8K the difference through completion was about 0.15 ms. Giving Sym a list of 72 views through the existing API took 367.33 μs to submit. Separate PyTorch copies took 596.07 μs. A single packed PyTorch block changes that comparison. Repeated validation and submission are most visible on small units such as a 144 KiB row.
 
-[호출별 지연과 복사 횟수](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/launch.csv) · 측정 코드 (`launch_probe.py`)
+[Copy times and counts](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/launch.csv) · Probe code (`launch_probe.py`)
 
-추가 CPU 호출 프로파일 (`runs/dispatch8.csv`)에서 8K 단일 블록 제출 24회의 1회당 평균을 확인했다. Sym의 `restore_packed_wire` 내부 누적 시간은 190.02μs였다. 그중 `copy_` 자체가 34.27μs, `torch.empty`가 10.10μs, `is_pinned`가 7.07μs였다. Python 함수 본체에서 각각 `restore_packed_wire` 16.31μs, `restore_wire` 7.19μs, 내부 `restore` 29.27μs를 썼다. PyTorch의 `to`는 48.80μs였다. 이 수치는 동기화를 구간 밖으로 뺀 별도의 cProfile 실행으로, 프로파일러를 끈 위 표의 중앙값과는 다르다. 입력 레이아웃이 반복된다면 형상과 고정 메모리 범위를 사전에 검증하고, 실행 시에는 버퍼 수명·사용권·스트림 순서만 확인하는 방식을 실험할 수 있다.
+A CPU profile (`runs/dispatch8.csv`) averaged 24 submissions of one 8K block. Sym's `restore_packed_wire` took 190.02 μs cumulatively per call. `copy_` accounted for 34.27 μs, `torch.empty` for 10.10 μs and `is_pinned` for 7.07 μs. Python self time was 16.31 μs in `restore_packed_wire`, 7.19 μs in `restore_wire` and 29.27 μs in the internal `restore`. PyTorch `to` took 48.80 μs. This cProfile run excluded synchronization and is separate from the uninstrumented medians above. For stable layouts, test moving shape and pinned-range checks to registration while enforcing live ownership and stream ordering on every call.
 
-## 3. 매번 복원하는 디코드
+## 3. Decode with repeated restores
 
-8K 요청 두 개에 첫 토큰을 하나씩 내고 나서, 각 요청이 네 토큰씩 더 생성하는 구간을 추적했다. 디코드 여덟 번의 누계이며 마지막 두 차례에는 다음 요청 전환을 위한 저장이 필요 없다. 일곱 경로 모두 같은 GPU 상주 참조 토큰과 새 KV를 생성했다.
+After the first token for each of two 8K requests, we traced four decode steps per request. Rows sum eight decode steps. The final two turns need no writeback for a future switch. All seven paths matched the GPU-resident reference on tokens and new KV.
 
-| Sym 경로 | 캐시 초기화 커널 ms | 캐시 확장 커널 ms | 저장용 묶기 커널 ms | KV H2D ms | KV D2H ms | H2D와 모델 커널 중첩 ms |
-|---|---:|---:|---:|---:|---:|---:|
-| 전체 복원과 전체 저장 | 50.79 | 28.74 | 30.11 | 366.64 | 279.88 | 0 |
-| 뷰 직접 연결 | 0 | 49.09 | 30.13 | 366.61 | 279.82 | 0 |
-| 변경분 저장 | 0 | 49.09 | 0.10 | 366.69 | 0.04 | 0 |
-| 고정 버퍼 | 0 | 0 | 0.02 | 368.28 | 0.04 | 0 |
-| 고정 버퍼와 선읽기 | 0 | 0 | 0.03 | 414.01 | 0.04 | 156.28 |
+| Sym path | Cache init kernels ms | Cache growth kernels ms | Export packing kernels ms | KV H2D ms | KV D2H ms | H2D overlap with model kernels ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full restore and writeback | 50.79 | 28.74 | 30.11 | 366.64 | 279.88 | 0 |
+| Bind views directly | 0 | 49.09 | 30.13 | 366.61 | 279.82 | 0 |
+| Write changes only | 0 | 49.09 | 0.10 | 366.69 | 0.04 | 0 |
+| Fixed capacity | 0 | 0 | 0.02 | 368.28 | 0.04 | 0 |
+| Fixed capacity with prefetch | 0 | 0 | 0.03 | 414.01 | 0.04 | 156.28 |
 
-고정 버퍼에서는 72개 키와 값 각각의 새 행을 GPU 내부에서 복사한다. 표의 커널 0은 해당 구간에 `torch.cat` 커널이 없다는 의미다. GPU 내부 복사는 개별 전송 기록 (`trace8-copies.csv`)에 별도로 잡힌다. 직접 연결은 초기에 72개 커널을 없애지만 전치 뷰를 다음 토큰에 붙이는 비용은 늘었다. 변경분 저장으로 CPU에 이미 있는 원본을 다시 내리는 비용을 없애는 쪽이 훨씬 컸다.
+Fixed buffers still copy new rows for each of the 72 key and value tensors within the GPU. A zero for a kernel column indicates the absence of `torch.cat` kernels in that phase. Copy records (`trace8-copies.csv`) account for the device copies separately. Direct binding removes 72 initialization kernels but appending to transposed views cost more. Avoiding a second export of data already on the CPU saved much more.
 
-선읽기는 복사와 모델 연산을 겹친다. 전송 엔진과 모델 연산의 경합을 함께 확인해야 한다. 예를 들어 이 기록에서 `flash_fwd_splitkv_kernel`의 288회 누계는 고정 버퍼 단독 17.47ms에서 선읽기 62.14ms로 늘었다. 그래도 전체 GPU 활동의 합집합은 515.32ms에서 454.11ms로 줄었다. CPU의 동기화 대기와 GPU 활동이 겹치므로 이들을 모두 더하면 안 된다.
+Prefetch can overlap transfer and compute, with some contention. Across 288 calls to `flash_fwd_splitkv_kernel`, cumulative duration increased from 17.47 ms with fixed capacity alone to 62.14 ms with prefetch. The union of GPU activity nevertheless fell from 515.32 to 454.11 ms. Adding CPU synchronization waits to GPU execution would double count time.
 
-디코드 추적 (`trace8-phases.csv`) · CUDA 커널 (`trace8-kernels.csv`) · 호스트 구간 (`trace8-stages.csv`)
+Decode trace (`trace8-phases.csv`) · CUDA kernels (`trace8-kernels.csv`) · Host ranges (`trace8-stages.csv`)
 
-### 작은 프롬프트의 전송 순서
+### Sending small prompts first
 
-별도 8K 레이어 추적 (`grouptrace8-phases.csv`)에서 요청 두 개의 첫 순회를 비교했다. `pipe`는 다음 요청의 1,213,267,968바이트 KV를 먼저 제출한 다음 현재 요청의 256바이트 프롬프트를 올렸다. 작은 입력이 큰 전송 뒤에 완료되면서 첫 순회의 H2D와 모델 커널 중첩이 0ms였다. `early`는 도착한 두 요청의 프롬프트를 먼저 올렸다. 같은 구간에서 36.54ms가 겹쳤다. 두 경우 모두 첫 순회의 GPU 작업에 해당하는 시간만 집계하면 179.54ms와 143.30ms였다.
+A separate 8K trace (`grouptrace8-phases.csv`) compares the first pass for two requests. `pipe` queued 1,213,267,968 bytes of KV for the next request before uploading the current prompt's 256 bytes. The small input completed behind the large transfer. First-pass H2D overlap with model kernels was 0 ms. `early` sent both ready prompts first and overlapped 36.54 ms. The unions of first-pass GPU activity were 179.54 and 143.30 ms respectively.
 
-같은 추적에서 Transformers의 기본 레이어 오프로딩은 디코드 여덟 번에 H2D와 D2H를 각각 576번 실행했다. D2H만 375.56ms였다. 세 레이어씩 묶고 변경분만 쓰는 Sym 경로는 같은 디코드에서 H2D 104회와 D2H 6회, D2H 시간 0.04ms를 기록했다. 첫 18개 레이어를 GPU에 보관하고 나머지를 6개씩 읽으면 디코드의 H2D 시간은 370.72ms에서 185.42ms로 줄었다. 이 비교에서는 GPU에 남기는 레이어 수와 묶음 크기가 함께 바뀐다. 바이트 수와 복사 횟수는 전송 기록 (`grouptrace8-copies.csv`)에서 확인할 수 있다.
+In the same trace, Transformers offload issued 576 H2D and 576 D2H copies over eight decodes. D2H alone took 375.56 ms. Grouping three layers and writing only changes in Sym resulted in 104 H2D copies and six D2H copies, with 0.04 ms of D2H. Keeping the first 18 layers on the GPU and reading the rest six at a time cut decode H2D from 370.72 to 185.42 ms. Both group size and residency changed. See the transfer inventory (`grouptrace8-copies.csv`).
 
-## 4. 16K에서 디코드 11번째에 느려진 이유
+## 4. The eleventh decode step at 16K
 
-두 요청이 차례로 한 토큰씩 생성한 경우다. 첫 32토큰을 더한 뒤, 매 디코드에서 저장할 전체 캐시가 144KiB씩 커진다. 디코드 10번째에는 2,309.90625MiB, 11번째에는 2,310.046875MiB가 필요하다. 첫 요청의 해당 전환에서 저장을 위해 새 CUDA 메모리를 할당하는 동작을 직접 관측했다.
+Two requests alternated one token at a time. After the initial 32-token suffix, the full cache for export grew by 144 KiB per step. Step ten required 2,309.90625 MiB and step eleven required 2,310.046875 MiB. We observed a fresh CUDA allocation during the first request's writeback at this boundary.
 
-| Nsight 추적, 첫 요청 | D2H MiB | 새 예약 MiB | 총 예약 MiB | 저장용 커널 ms | KV D2H ms | 출력 후 저장 구간 ms |
-|---|---:|---:|---:|---:|---:|---:|
-| 10번째 | 2,309.91 | 0 | 15,058 | 9.64 | 93.47 | 103.34 |
-| 11번째 | 2,310.05 | 2,312 | 17,370 | 126.00 | 108.38 | 581.07 |
-| 12번째 | 2,310.19 | 0 | 17,370 | 113.75 | 108.22 | 222.50 |
+| Nsight trace, first request | D2H MiB | New reservation MiB | Total reserved MiB | Export kernels ms | KV D2H ms | Writeback after output ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 10 | 2,309.91 | 0 | 15,058 | 9.64 | 93.47 | 103.34 |
+| Step 11 | 2,310.05 | 2,312 | 17,370 | 126.00 | 108.38 | 581.07 |
+| Step 12 | 2,310.19 | 0 | 17,370 | 113.75 | 108.22 | 222.50 |
 
-11번째의 `cudaMalloc` API 자체는 11.75ms였다. 이후 전송과 패킹, 다음 복원 때의 초기화 커널도 함께 느려졌다. WSL에서 가상 예약량은 물리 VRAM보다 클 수 있다. 이 추적으로 OS가 어떤 페이지를 이동했는지는 확정할 수 없다.
+The `cudaMalloc` API took 11.75 ms at step eleven. Subsequent transfer, packing and initialization during the next restore also slowed. Virtual reservations under WSL can exceed physical VRAM. The trace cannot establish which pages the OS moved.
 
-별도 프로세스에서 `PYTORCH_ALLOC_CONF=roundup_power2_divisions:64`로 요청 크기를 묶었더니 10~12번째에 새 할당이 없었고, 같은 구간의 총 예약량은 15,086MiB로 유지됐다. 아래는 **프로파일러를 끈** 6라운드의 측정이다. 저장 구간은 두 요청의 12개 관측값 중앙값이다.
+A separate process with `PYTORCH_ALLOC_CONF=roundup_power2_divisions:64` grouped allocation sizes. It made no new allocation at steps ten through twelve and held total reservations at 15,086 MiB in that interval. The table below covers **six uninstrumented rounds**. Each writeback entry is the median of 12 observations across both requests.
 
-| Sym 전체 저장 | 10번째 ms | 11번째 ms | 12번째 ms | 처리량 토큰/초 | ITL p95 ms |
-|---|---:|---:|---:|---:|---:|
-| 기본 할당 | 109.28 | 297.79 | 216.26 | 3.07 | 995.46 |
-| 할당 크기 조정 | 103.21 | 102.75 | 103.10 | 4.07 | 541.41 |
+| Sym full writeback | Step 10 ms | Step 11 ms | Step 12 ms | Throughput tokens/s | ITL p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Default allocator | 109.28 | 297.79 | 216.26 | 3.07 | 995.46 |
+| Allocation rounding | 103.21 | 102.75 | 103.10 | 4.07 | 541.41 |
 
-크기 조정은 다른 텐서의 공간 낭비를 늘릴 수도 있다. 이 실험은 할당 정책에 따른 민감도를 확인하기 위한 대조군이다. 제품 코드에서는 캐시의 용량과 유효 길이를 분리하고 전체 크기의 임시 출력이 반복 생성되지 않게 하는 방법을 우선 검토할 만하다.
+Rounding can waste space for other tensors. This control establishes sensitivity to allocation policy. A more direct product change would separate valid cache length from capacity and avoid repeated full-size temporary outputs.
 
-기본 할당 추적 (`boundary16-growth.csv`) · 크기 조정 추적 (`boundary16r-growth.csv`) · 추적 없는 디코드 단계별 결과 (`steps.csv`)
+Default allocator (`boundary16-growth.csv`) · Rounded sizes (`boundary16r-growth.csv`) · Uninstrumented steps (`steps.csv`)
 
-## 5. 처음 내보낼 때의 메모리 압박
+## 5. Memory pressure during initial export
 
-16K에서 경로를 섞어 실행한 첫 실험에서 Sym 네이티브 내보내기는 192.97ms였다. PyTorch가 보관하는 예약 블록과 전송 컨텍스트의 임시 버퍼가 함께 남았고 CUDA가 보고한 여유 메모리는 0MiB였다. 경로를 분리하고 컨텍스트를 새로 만든 결과는 아래와 같다. 각 경로는 네 문서에서 총 20회 측정했다.
+In the first interleaved 16K run, native Sym export took 192.97 ms. PyTorch reservations and transfer-context scratch space persisted together, leaving 0 MiB free according to CUDA. The experiment below isolated paths and recreated the context. Each path ran 20 times across four documents.
 
-| 16K를 CPU로 저장 | p50 ms | p95 ms | 네이티브 임시 메모리 MiB |
-|---|---:|---:|---:|
-| 텐서별 PyTorch | 111.40 | 114.18 | 0 |
-| 묶음 PyTorch | 102.31 | 102.43 | 0 |
-| Sym 한 번 | 103.10 | 104.42 | 2,592 |
-| Sym 9개 레이어씩 네 번 | 103.93 | 105.76 | 648 |
+| 16K CPU export | p50 ms | p95 ms | Native scratch MiB |
+| --- | ---: | ---: | ---: |
+| PyTorch per tensor | 111.40 | 114.18 | 0 |
+| PyTorch packed | 102.31 | 102.43 | 0 |
+| Sym single export | 103.10 | 104.42 | 2,592 |
+| Sym four groups of nine | 103.93 | 105.76 | 648 |
 
-네이티브 임시 메모리 열은 PyTorch에서 할당한 텐서와 구분했다. 묶음 PyTorch도 GPU에서 전체 크기의 출력 텐서를 하나 만든다. 9개 레이어씩 전송하면 초기 내보내기의 임시 메모리를 75% 줄이면서 중앙값의 증가는 1ms 이내였다. 변경분 저장을 적용한 뒤에도 첫 캐시 생성과 오프로딩에 사용할 수 있다.
+The native scratch column excludes PyTorch tensors. Packed PyTorch also creates a full-size GPU output tensor. Exporting nine layers per group saved 75% of native scratch at a median cost under 1 ms. This can still help the initial eviction after adding incremental writes.
 
-단독 내보내기 원자료 (`runs/isolated16.jsonl`) · 메모리 공유 상태의 원자료 (`runs/export-16.jsonl`)
+Isolated export records (`runs/isolated16.jsonl`) · Shared pool records (`runs/export-16.jsonl`)
 
-## 6. 64K에서는 읽어야 하는 바이트 수가 디코드 시간을 결정한다
+## 6. At 64K the dominant cost is bytes read
 
-Qwen3-4B의 64K 접두사는 9GiB다. 가중치와 접두사만으로 이 실험의 GPU 용량을 초과한다. 64K 추적 (`trace64-phases.csv`)에서 첫 토큰 이후 디코드 세 번을 측정해 각 누계를 3으로 나눴다. 한 요청을 처리하며 접두사 전체에 어텐션을 적용했다. GPU에 이미 있는 레이어는 다시 읽지 않는다.
+One 64K Qwen3-4B prefix occupies 9 GiB. The weights and prefix alone exceed device capacity. In the 64K trace (`trace64-phases.csv`), we divided totals by the three decode steps after the first token. One request attends to the full prefix. Layers already on the GPU require no reread.
 
-| 경로 | 읽기 GiB/토큰 | KV H2D ms | 모델 커널 ms | 복사와 모델 커널 중첩 ms | 차례당 경과 ms |
-|---|---:|---:|---:|---:|---:|
-| 순차 PyTorch | 9.005 | 370.13 | 86.64 | 0 | 468.59 |
-| Sym 3개씩, 상주 없음 | 9.009 | 370.40 | 34.99 | 31.20 | 375.28 |
-| Sym 1개씩, 18개 상주 | 4.505 | 185.32 | 35.04 | 32.99 | 188.03 |
-| Sym 1개씩, 24개 상주 | 3.003 | 123.55 | 34.89 | 32.83 | 126.30 |
+| Path | Read GiB/token | KV H2D ms | Model kernels ms | Copy overlap with model kernels ms | Elapsed ms/turn |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Serial PyTorch | 9.005 | 370.13 | 86.64 | 0 | 468.59 |
+| Sym groups of 3, no retention | 9.009 | 370.40 | 34.99 | 31.20 | 375.28 |
+| Sym groups of 1, keep 18 | 4.505 | 185.32 | 35.04 | 32.99 | 188.03 |
+| Sym groups of 1, keep 24 | 3.003 | 123.55 | 34.89 | 32.83 | 126.30 |
 
-순차 PyTorch에는 `torch.cat`으로 레이어마다 전체 캐시를 다시 만드는 커널도 포함된다. 24개 상주 경로에서는 H2D가 토큰당 123.55ms였고, 프로파일러 없이 측정한 디코드는 125.99ms였다. 읽기 실효 대역폭은 약 26GB/s다. 3개씩 스트리밍한 경우와 24개를 남긴 경우의 H2D 복사 횟수는 모두 디코드당 13회다. 이 경우에는 복사 횟수보다 바이트 수의 영향이 훨씬 컸다.
+Serial PyTorch also uses `torch.cat` to rebuild each layer's cache. With 24 layers retained, H2D took 123.55 ms/token and uninstrumented decode took 125.99 ms/token. Effective bandwidth was about 26 GB/s. Streaming all layers in groups of three and keeping 24 layers each resulted in 13 H2D copies per decode. Transferred bytes mattered much more than copy count here.
 
-실제 읽기량에는 변경분과 용량 패딩이 포함된다. 매 디코드마다 읽는 레이어 수를 줄여도 첫 순회에서는 모든 KV가 필요하다. (24/36)을 계속 상주시키면 모델이 차지하는 공간 이외에 약 6GiB 및 실행용 버퍼가 더 필요하다. 이 설정에서는 CUDA가 보고한 여유 메모리가 0MiB까지 줄었다.
+Reads include changed rows and padding. All KV is still required on the first pass. Retaining 24 of 36 layers needs about 6 GiB beyond the model, plus working buffers. CUDA reported as little as 0 MiB free for this setting.
 
-메모리 복사별 기록 (`trace64-copies.csv`) · CUDA 커널 (`trace64-kernels.csv`)
+Memory copies (`trace64-copies.csv`) · CUDA kernels (`trace64-kernels.csv`)
 
-## 7. 복원이 끝난 뒤에도 생기는 지연
+## 7. Delays after a single restore
 
-16K 한 요청을 최초에만 복원하는 두 가지 경로에서 첫 토큰 이후 16스텝을 추적했다. 디코드 구간에 호스트에서 다시 올린 KV는 0바이트다. 아래는 디코드 16스텝의 누적 시간으로 단위는 ms다.
+We traced the 16 steps after one 16K request's first token. The initial restore is the only restore. Decode reads zero KV bytes from the host. Times below sum 16 steps, in ms.
 
-| 경로 | CPU에서 관측한 경과 | 추적된 GPU 활동 | GPU 활동으로 설명되지 않는 시간 | `cudaLaunchKernel` 호출 수 | 해당 호출의 호스트 누계 |
-|---|---:|---:|---:|---:|---:|
-| PyTorch 동적 캐시 | 827.05 | 443.22 | 383.83 | 33,152 | 361.08 |
-| Sym 동적 캐시 | 1,314.65 | 443.39 | 871.25 | 33,152 | 555.86 |
-| PyTorch 고정 버퍼 | 829.06 | 328.25 | 500.81 | 32,000 | 342.42 |
-| Sym 고정 버퍼 | 816.53 | 328.38 | 488.15 | 32,000 | 339.35 |
+| Path | Host elapsed | GPU activity traced | Time outside traced GPU activity | `cudaLaunchKernel` calls | Total host time in calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PyTorch dynamic cache | 827.05 | 443.22 | 383.83 | 33,152 | 361.08 |
+| Sym dynamic cache | 1,314.65 | 443.39 | 871.25 | 33,152 | 555.86 |
+| PyTorch fixed buffer | 829.06 | 328.25 | 500.81 | 32,000 | 342.42 |
+| Sym fixed buffer | 816.53 | 328.38 | 488.15 | 32,000 | 339.35 |
 
-동적 캐시의 두 구현은 처음에만 복원 코드가 다르다. 그 뒤에는 같은 모델과 캐시 코드로 디코드한다. 이 추적에서는 GPU 활동이 거의 같아도 호스트에서 본 시간 차이가 약 488ms였다. CPU가 모델을 호출하고 작업을 제출하는 구간에 차이가 집중됐고, 토큰 ID 읽기 구간은 22ms 안팎이었다. 고정 버퍼에서는 토큰당 약 2,000회의 커널 호출이 여전히 남아 있다.
+The two dynamic-cache paths differ only at initial restore. Decode then uses the same model and cache code. This trace showed about 488 ms of difference in host elapsed time despite similar GPU activity. Most of it fell in the host model-call and submission range. Reading token IDs took about 22 ms. Fixed buffers still required about 2,000 kernel launches per token.
 
-GPU 활동으로 설명되지 않는 시간은 해당 프로세스에서 추적한 커널과 복사의 합집합을 CPU 구간에서 뺀 값이다. 호스트 API 시간도 이 구간이나 GPU 실행과 겹칠 수 있다. 이 추적만으로 CPU 스케줄링, 드라이버, 프로파일러, 다른 프로세스의 부하를 개별 원인으로 확정할 수 없다. 그래서 고정 주소를 사용한 CUDA Graph 재생을 별도로 측정했다.
+The time outside traced GPU activity subtracts the union of traced kernels and copies for this process from the host interval. Host API time can overlap that interval and GPU execution. This trace alone cannot separate CPU scheduling, driver, profiler and competing workloads. We therefore tested CUDA Graph replay with fixed addresses separately.
 
-토큰별 기록 (`gap16-steps.csv`) · 호스트 API (`gap16-host.csv`) · 구간별 집계 (`gap16-phases.csv`)
+Per-token records (`gap16-steps.csv`) · Host APIs (`gap16-host.csv`) · Phase totals (`gap16-phases.csv`)
 
-## 8. 전체 프리필에서 입력 마스크가 바꾸는 것
+## 8. Input masks during full prefill
 
-이 문제는 **접두사를 저장하지 않고 첫 ID만 얻는 PyTorch 대조군**에서 관측했다. 기존 #297의 캐시 적중 경로와 GPU에 KV를 만드는 일반 프리필에는 같은 개선폭을 적용할 수 없다.
+We saw this effect in the **first-ID-only PyTorch control with cache storage disabled**. The speedup cannot be transferred to the cache-hit path in #297 or to ordinary GPU-cache prefill.
 
-이 모델과 Transformers 4.57.6 조합에서 Qwen은 현재 토큰 수로 위치 ID를 만든다. `use_cache=False`이고 입력 마스크를 생략하면 `masking_utils._preprocess_mask_arguments`가 한 입력 안에 여러 시퀀스가 이어졌는지 판별할 마스크를 생성한다. `create_causal_mask`는 그 결과를 사용해 4차원 어텐션 마스크를 만든다. 같은 단일 문서에 패딩이 없음을 명시하도록 길이만큼 1인 입력 마스크를 넘기면 SDPA의 인과적 어텐션을 그대로 사용할 수 있다. 이 실험에서 별도 마스크 텐서가 사라져도 미래 위치를 볼 수 없게 하는 제약은 유지된다.
+With Transformers 4.57.6, Qwen constructs position IDs from the token count. With `use_cache=False` and no input mask, `masking_utils._preprocess_mask_arguments` creates a mask to detect multiple sequences within a single input. `create_causal_mask` uses the result to build four-dimensional attention masking. For one unpadded document, an all-ones input mask allows SDPA to enforce causal attention directly. Future positions remain inaccessible.
 
-두 문서 각각의 사전 실행에서 첫 번째 어텐션 모듈로 넘어간 텐서를 후크로 기록했다. `torch_no_kv`의 불리언 텐서는 16K에서 `[1, 1, 16416, 16416]`으로 약 257MiB, 32K에서는 `[1, 1, 32800, 32800]`으로 약 1,026MiB였다. `torch_valid`와 두 CPU 저장 경로에는 이 자리에 `None`이 넘어갔다. 실제 패딩이나 서로 다른 문서를 한 시퀀스로 묶은 입력, 위치 재설정 또는 별도 어텐션 규칙이 있는 입력은 원래의 마스크를 보존해야 한다.
+During warm-up on both documents, a hook recorded the input to the first attention module. The `torch_no_kv` boolean mask was `[1, 1, 16416, 16416]` at 16K, about 257 MiB, and `[1, 1, 32800, 32800]` at 32K, about 1,026 MiB. `torch_valid` and both CPU export paths passed `None` at this point. Explicit masks remain necessary for inputs requiring padding, packed sequence boundaries, position resets or custom attention rules.
 
-32K의 초기 실험은 GPU 메모리 풀을 여러 경로가 공유했다. 워밍업 순서와 문서가 함께 달라진 두 묶음에서 동작 차이가 컸다. 아래는 각 문서에서 세 번씩 측정한 중앙값이다.
+The first 32K study used a shared GPU memory pool. Both warm-up order and document changed between groups. The following medians come from three trials per document.
 
-| 처음 워밍업한 경로 | 예약 MiB | 마스크 생략 ms | 유효 위치 명시 ms |
-|---|---:|---:|---:|
-| 별도 스트림으로 CPU 저장 | 17,076 | 90,874.55 | 8,116.43 |
-| KV를 끄고 마스크 생략 | 13,896 | 20,065.25 | 7,978.27 |
+| First warm-up path | Reserved MiB | Mask omitted ms | All-valid mask ms |
+| --- | ---: | ---: | ---: |
+| Export on separate stream | 17,076 | 90,874.55 | 8,116.43 |
+| No KV, mask omitted | 13,896 | 20,065.25 | 7,978.27 |
 
-첫 문서의 90.87초를 기준으로 최적화 효과를 계산하면 큰 메모리 압박과 마스크 표현의 차이가 섞인다. 이 두 집단을 합친 중앙값 55.43초도 어느 쪽의 대표값으로 쓰기 어렵다. 최종 비교는 문서를 고정하고 각 경로의 메모리 풀을 별도로 준비한 결과를 사용한다.
+Using 90.87 s from the first document as the baseline would mix substantial memory pressure with mask representation. The pooled median of 55.43 s also represents neither group well. The final comparison holds documents constant and prepares each path's pool separately.
 
-메모리 풀을 정리한 16K (`runs/clean16.jsonl`)와 32K (`runs/clean32.jsonl`)에서 같은 두 문서를 각각 3회씩 측정했다. 마스크를 생략한 대조군과 유효한 위치를 명시한 대조군의 16K 첫 ID까지 중앙값은 6,006.79ms와 3,032.35ms였다. 32K에서는 19,858.12ms와 7,973.42ms였다. 32K의 PyTorch 피크 할당량은 12,463MiB에서 10,218MiB로 줄었다. GPU 예약량도 13,896MiB와 11,614MiB로, 두 경로 모두 종료 시 여유 메모리가 있었다. 이 비교로 측정한 것은 마스크를 만드는 비용과 그로 인해 바뀌는 어텐션 실행 비용의 합이다.
+After clearing idle memory at 16K (`runs/clean16.jsonl`) and 32K (`runs/clean32.jsonl`), we measured the same two documents three times each. Omitting the mask versus marking all positions valid gave first-ID medians of 6,006.79 and 3,032.35 ms at 16K, then 19,858.12 and 7,973.42 ms at 32K. At 32K, peak PyTorch allocation fell from 12,463 to 10,218 MiB. Reservations were 13,896 and 11,614 MiB. Both paths ended with memory to spare. This measures the combined cost of mask construction and its effect on attention execution.
 
-16K 입력과 마스크 (`runs/pref16.jsonl`) · 32K 입력과 마스크 (`runs/pref32.jsonl`) · 측정 코드 (`prefill_long.py`)
+16K inputs and masks (`runs/pref16.jsonl`) · 32K inputs and masks (`runs/pref32.jsonl`) · Measurement code (`prefill_long.py`)
 
-## 9. 레이어를 묶으면 줄어드는 비용
+## 9. Grouping layers cuts host submissions
 
-16K 요청 4개를 2개씩 배치했다. 22개 레이어는 GPU에 남기고 14개를 매번 올렸다. Nsight의 디코드 구간 (`tracebatch16-phases.csv`)은 배치 16차례, 출력 32토큰이다. 총 30,203,314,176바이트씩 읽었다. 두 구현에서 전송 전 형상 검사와 수명 관리가 포함된 호스트의 복원 구간 (`tracebatch16-stages.csv`)과 실제 GPU 복사를 따로 측정했다.
+Four 16K requests ran in batches of two, retaining 22 layers and rereading 14. The Nsight decode phase (`tracebatch16-phases.csv`) spans 16 batch turns and 32 tokens. Each path read 30,203,314,176 bytes. We measured the host restore ranges (`tracebatch16-stages.csv`), including applicable shape and lifetime checks, separately from physical GPU copies.
 
-| 경로 | 레이어 묶음 | H2D 횟수 | 호스트 복원 호출 합계 ms | H2D 합계 ms | 전송과 모델 커널 중첩 ms |
-|---|---:|---:|---:|---:|---:|
+| Path | Layer group | H2D copies | Host restore calls ms | Total H2D ms | Copy and model overlap ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
 | PyTorch | 1 | 240 | 9.27 | 1,172.13 | 375.44 |
 | Sym | 1 | 240 | 30.97 | 1,172.26 | 373.45 |
 | PyTorch | 2 | 128 | 4.39 | 1,171.88 | 350.19 |
 | Sym | 2 | 128 | 17.34 | 1,171.80 | 362.02 |
 
-두 레이어씩 묶으면 한 차례에 14회이던 접두사 읽기가 7회로 줄어든다. 여기에 직전까지의 변경분을 한 번 더 읽는다. 호스트 복원 호출의 Sym 추가 시간은 디코드 토큰당 0.68ms에서 0.40ms로 줄었다. 시간은 GPU 복사나 모델 연산과 겹칠 수 있다. 이 수치만으로 전체 실행의 속도 차이를 설명할 수 없다. 또 균등하게 남기는 레이어의 위치도 묶음에 따라 바뀐다. 이를 분리하기 위해 별도로 첫 22개를 고정하는 조건도 비교했다.
+Grouping two layers cuts prefix reads from 14 to seven per turn, plus one read of earlier changes. Sym's extra time inside host restore calls fell from 0.68 to 0.40 ms per decode token. These calls can overlap GPU copies or model execution. Grouping can also change the positions retained across layers. A separate test fixed the first 22 layers to isolate this variable.
 
-처음 6회 (`runs/batchhot16.jsonl`)는 한 레이어씩 읽는 조건에서 Sym이 6회 모두 느렸다. 다음 16회 (`runs/pairbatch16.jsonl`)에는 Sym이 10회 빨랐다. 독립 중앙값은 초당 Sym 23.29토큰, PyTorch 23.39토큰이었고 같은 라운드에서 계산한 속도 배수의 중앙값은 1.006배였다. 두 레이어씩 읽을 때는 각각 23.13, 23.33토큰이었다. 이 상황에서는 호스트 복원 호출 감소가 전체 처리량 향상으로 이어지지 않았다.
+For single-layer reads Sym lost all initial six rounds (`runs/batchhot16.jsonl`) and won ten of the next 16 (`runs/pairbatch16.jsonl`). Separate medians were 23.29 and 23.39 tokens/s for Sym and PyTorch. The median paired speedup was 1.006×. Two-layer reads gave 23.13 and 23.33 tokens/s. Fewer host calls did not improve end-to-end throughput here.
 
-반면 앞쪽 22개를 고정 (`runs/prefixbatch16.jsonl`)하면 한 개씩에서 두 개씩으로 바꿀 때 Sym 18.63→20.76토큰/초, PyTorch 18.47→20.57토큰/초였다. GPU에 남기는 위치를 한쪽에 모으면 뒤쪽 레이어를 연속해서 읽게 된다. 분산 상주는 읽지 않아도 되는 레이어의 연산 중 다음 전송을 진행할 기회가 생긴다. 따라서 상주량, 상주 위치, 묶음 크기를 한 번에 고정된 규칙으로 정하기보다 함께 비교해야 한다.
+With the first 22 layers fixed (`runs/prefixbatch16.jsonl`), moving from groups of one to two raised Sym from 18.63 to 20.76 tokens/s and PyTorch from 18.47 to 20.57. Clustering retained layers at the start forces consecutive reads later. Distributed retention gives prefetch time during compute on resident layers. Tune residency count, placement and group size together.
 
-## 10. 고정 주소로 직접 복원하면 없어지는 복사
+## 10. Device copies removed by direct restore
 
-네 요청이 매 토큰마다 차례를 바꾼다. 요청마다 첫 토큰 이후 8개를 더 생성해 디코드한 32토큰을 합산했다. 두 경로 모두 두 개의 고정 GPU 주소를 번갈아 사용하고 동일한 그래프를 재생한다. Nsight Systems가 그래프의 각 노드를 기록하도록 설정했다. 표의 시간은 ms다.
+Four requests switched after each token and each generated eight decode tokens after its first output. This table aggregates 32 decode tokens. Both paths alternated two fixed GPU addresses and replayed the same graphs. Nsight recorded individual graph nodes. Times are in ms.
 
-| 문맥 | Sym 경로 | CPU→GPU KV GiB | CPU→GPU 시간 | 고정 주소로 GPU 내부 복사 GiB | 해당 복사 시간 | 모델 커널 시간 | 호스트에서 본 디코드 시간 |
-|---|---|---:|---:|---:|---:|---:|---:|
-| 8K | 새 버퍼에서 복사 | 36.33 | 1,516.39 | 36.18 | 132.58 | 627.70 | 1,697.56 |
-| 8K | 직접 복원 | 36.33 | 1,516.50 | 0 | 0 | 627.56 | 1,546.41 |
-| 16K | 새 버퍼에서 복사 | 72.33 | 3,028.61 | 72.18 | 266.16 | 698.90 | 3,350.17 |
-| 16K | 직접 복원 | 72.33 | 3,028.64 | 0 | 0 | 700.37 | 3,063.23 |
+| Context | Sym path | CPU→GPU KV GiB | CPU-to-GPU time | Copies to fixed GPU address GiB | Device copy time | Model kernel time | Host-observed decode time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8K | Stage from fresh buffer | 36.33 | 1,516.39 | 36.18 | 132.58 | 627.70 | 1,697.56 |
+| 8K | Direct restore | 36.33 | 1,516.50 | 0 | 0 | 627.56 | 1,546.41 |
+| 16K | Stage from fresh buffer | 72.33 | 3,028.61 | 72.18 | 266.16 | 698.90 | 3,350.17 |
+| 16K | Direct restore | 72.33 | 3,028.64 | 0 | 0 | 700.37 | 3,063.23 |
 
-Nsight의 `io/stabilize` 구간에서 사라진 복사는 토큰당 8K에서 4.14ms, 16K에서 8.32ms였다. 16K에서 복사와 모델 연산이 겹친 시간도 657.90→679.79ms로 늘었다. 두 효과는 다른 GPU 활동과 겹칠 수 있다. 같은 구간의 PyTorch 대조군에서도 직접 전송 시 고정 주소로 옮기는 복사 32회가 없어졌다. 변경분을 적용하고 새 KV를 기록하는 GPU 내부 복사는 두 경로 모두에 남는다.
+Eliminating the copy in `io/stabilize` removed 4.14 ms/token of device copy activity at 8K and 8.32 ms/token at 16K. At 16K, overlap between copies and model execution rose from 657.90 to 679.79 ms. These changes can overlap other GPU work. The matched PyTorch control also eliminated 32 staging copies with direct restore. Both paths still copy deltas and new KV on the device.
 
-8K에서는 두 경로 모두 GPU 여유가 있었다. 16K에서는 새 버퍼를 사용할 때 실행 종료 시점의 여유가 0MiB였고 직접 복원에서는 1,871MiB였다. 추적을 끄고 17토큰을 생성한 주 실험과 이 추적은 출력 용량과 준비한 그래프 수가 다르다. 추가 복사와 메모리 압박 각각의 기여도를 하나의 정확한 비율로 정하기 어렵다.
+At 8K both paths had GPU headroom. At 16K the fresh-buffer path ended with 0 MiB free, while direct restore left 1,871 MiB. The uninstrumented 17-token campaign used a different output capacity and graph count. The trace cannot assign exact shares of the benefit to lower copy volume and reduced memory pressure.
 
-8K 구간별 전송 (`traceslot8-stages.csv`) · 8K GPU 활동 (`traceslot8-phases.csv`) · 16K 구간별 전송 (`traceslot16-stages.csv`) · 16K GPU 활동 (`traceslot16-phases.csv`)
+8K stages (`traceslot8-stages.csv`) · 8K GPU activity (`traceslot8-phases.csv`) · 16K stages (`traceslot16-stages.csv`) · 16K GPU activity (`traceslot16-phases.csv`)
 
-## 11. 64K에서 KV를 처음 저장할 때의 메모리
+## 11. Memory during the initial 64K export
 
-Qwen의 MLP는 두 투영에서 얻은 게이트와 값을 곱해 다음 투영에 넘긴다. 이 실험의 게이트 하나가 차지하는 공간은 `65,568 × 9,728 × 2 B`로 약 1,217MiB다. 원래 곱셈은 두 입력에 더해 같은 크기의 출력을 하나 더 할당한다. 추론용 비교 코드 (`prefill_long.py`)의 `ReusedGate`는 직후에 버릴 게이트 텐서에만 곱셈 결과를 저장한다. 다른 위치의 토큰을 섞는 어텐션과 입력 길이는 그대로다.
+Qwen's MLP multiplies a gate and a value from two projections before the next projection. One gate occupies `65,568 × 9,728 × 2 B`, about 1,217 MiB. The usual multiply allocates a third tensor of that size. ReusedGate (`prefill_long.py`) writes the product into the gate temporary just before its last use would end. Attention and input length stay unchanged.
 
-두 문서 (`runs/memory64.jsonl`)에서 별도 스트림으로 KV를 내릴 때 MLP 변경 전의 경과 시간 중앙값은 각각 41.13초와 40.76초, 변경 후에는 23.81초와 23.65초였다. PyTorch의 최대 예약량은 15,730→14,512MiB였다. 현재 레이어만 묶는 경로에서도 예약량이 15,214→13,996MiB로 줄었다. 이때 경과 시간은 24.23→24.17초로 거의 같았다. 즉, 큰 임시 버퍼를 없애면 일관되게 메모리 여유가 늘어나지만 매번 같은 속도 개선을 얻지는 않는다.
+On two documents (`runs/memory64.jsonl`), separate-stream export took medians of 41.13 and 40.76 s before reuse, then 23.81 and 23.65 s after. Peak PyTorch reservation fell from 15,730 to 14,512 MiB. Packing one layer at a time also reduced reservation from 15,214 to 13,996 MiB, with little change in elapsed time at 24.23 versus 24.17 s. Removing a large temporary consistently improved headroom. Its timing effect depended on pressure.
 
-입력 순서와 연산 정밀도를 유지하고 `torch.inference_mode()`일 때만 임시 텐서를 재사용했다. 가중치, 요청 데이터 또는 다른 레이어에서 사용할 출력을 덮어쓰지 않았다. 추론 외 용도나 다른 모델 구조에 적용하려면 자동 미분, 별칭과 후크가 텐서의 원본을 필요로 하는지 확인해야 한다.
+Reuse ran only under `torch.inference_mode()` with the original input order and precision. It preserved weights, request data and outputs consumed by other layers. Before using this in another architecture or outside inference, check whether autograd, aliases or hooks require the original tensor.
 
-## 12. 혼합 요청에서 4→2토큰 전환이 느렸던 구간
+## 12. Where the four-to-two policy lost time
 
-4K, 8K, 16K가 섞인 여섯 요청의 디코드 387회에서 처음 24개 위치에는 그래프를 사용하고, 준비된 위치가 끝나면 한 번에 최대 2개씩 일반 실행했다. 한 차례에 그래프만 쓴 경우 141토큰, 일반 실행만 쓴 경우 242토큰이었다. 나머지 4토큰은 그래프 3회와 일반 실행 1회가 섞인 한 차례에 해당한다. 일반 실행만 쓴 242토큰의 시간은 다음과 같다.
+Six mixed 4K, 8K and 16K requests produced 387 decode tokens. The first 24 positions per length used graphs. Turns beginning beyond coverage used at most two eager steps. Graph-only turns covered 141 tokens and eager-only turns 242. One mixed turn contained three graph steps and one eager step. The latency columns below cover the 242 eager-only tokens.
 
-| 계측을 추가하지 않은 실행 | Sym ms/토큰 | PyTorch ms/토큰 | Sym 우세 횟수, 전체 실행 |
-|---|---:|---:|---:|
-| 길이마다 고정 버퍼 하나 (`mixedslots-results.csv`) | 58.51 | 49.88 | 0 / 6 |
-| 같은 조건을 독립 프로세스에서 반복 (`mixedown-results.csv`) | 57.04 | 53.37 | 1 / 6 |
-| 두 번째 실행에서 미스 직접 계산과 KV 재사용 (`mixedown-results.csv`) | 49.27 | 51.75 | 4 / 6 |
+| Uninstrumented run | Sym ms/token | PyTorch ms/token | Sym wins, whole trial |
+| --- | ---: | ---: | ---: |
+| One fixed buffer per length (`mixedslots-results.csv`) | 58.51 | 49.88 | 0 / 6 |
+| Repeat in a separate process (`mixedown-results.csv`) | 57.04 | 53.37 | 1 / 6 |
+| Repeat with direct prefill and KV reuse (`mixedown-results.csv`) | 49.27 | 51.75 | 4 / 6 |
 
-처음 두 행은 디코드의 해당 구간에서 246회씩 186,114MiB를 읽었고, 세 번째는 196회에 148,934MiB였다. 마지막 행은 GPU 여유 공간, 다음 요청의 선읽기 시점과 실제 전송량이 함께 달라진다. 기여도를 나눠 보기 위해 별도 진단 36회 (`runs/phaseprobe.jsonl`)를 실행했다.
+The first two rows each read 186,114 MiB in 246 calls during these eager turns. The third read 148,934 MiB in 196 calls. GPU headroom, prefetch timing and transfer volume all changed. We ran 36 additional diagnostics (`runs/phaseprobe.jsonl`) to examine them.
 
-### 호스트에서 관측한 복사와 계산
+### Host-observed copies and compute
 
-아래는 여섯 요청의 전체 393토큰에서 차례별 경과 시간과 그 안에 포함된 복사 함수 호출 시간을 각각 합한 중앙값이다. `shift`는 미스가 나면 동적 KV를 별도로 만들고, `bound`는 미스를 고정 버퍼 안에서 직접 계산한다. `adaptive`는 여기에 같은 요청이 남긴 KV도 재사용한다. 모두 같은 4→2토큰 전환 규칙을 쓴다.
+For all 393 outputs, we summed turn time and the copy-function time nested in those turns, then took the median of each sum. `shift` creates a separate dynamic cache for misses. `bound` prefills misses directly into a fixed buffer. `adaptive` additionally reuses KV left by the same request. All three use the same four-to-two switch.
 
-| 정책 | KV 복사 호출 수 | Sym 복사 제출 ms | PyTorch 복사 제출 ms | Sym 차례 합계 ms | PyTorch 차례 합계 ms |
-|---|---:|---:|---:|---:|---:|
+| Policy | KV copy calls | Sym submission ms | PyTorch submission ms | Sym total turn ms | PyTorch total turn ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
 | `shift` | 324 | 34.48 | 7.20 | 17,380.99 | 17,796.40 |
 | `bound` | 324 | 33.47 | 7.42 | 17,756.77 | 18,250.37 |
 | `adaptive` | 274 | 29.04 | 5.77 | 16,325.83 | 16,991.88 |
 
-`shift`에서 복사 호출에 걸린 시간의 두 중앙값 차이는 27.28ms였다. Sym 전체 차례 시간의 약 0.16%에 해당한다. 각 라운드 안에서 차이를 계산한 중앙값도 27.18ms였다. 이 수치에는 GPU에서 복사가 끝날 때까지 기다리는 시간이 모두 들어가지는 않는다. 복사 함수의 제출 비용을 없애도 앞선 두 실행의 격차가 모두 사라질 것이라고 보기 어렵다.
+For `shift` the gap between median copy-call totals was 27.28 ms, about 0.16% of Sym's total turn time. The median within-round difference was 27.18 ms. These times exclude much of the wait for GPU completion. Eliminating host submission overhead alone would be unlikely to explain the two earlier throughput gaps.
 
-### 일반 디코드와 그래프 디코드
+### Eager and graph decode
 
-아래는 `shift`를 쓴 진단에서 구간별 시간의 중앙값을 따로 구한 것이다. 시간은 ms다. 모델 호출은 호스트가 Qwen 연산과 다음 토큰 결정을 제출하는 구간으로, 제출 도중의 대기를 포함한다. ID 읽기는 결과를 CPU에서 확인하는 시점까지다. 정리는 해당 차례의 마지막 ID를 읽은 뒤 변경분을 저장하고 전송을 확인하는 시간을 포함한다.
+Each column is a separate median for the instrumented `shift` path in ms. The model call includes issuing Qwen and selecting the next token, including waits during submission. Reading the ID runs through receipt on the CPU. Cleanup includes delta writes and transfer checks after the last ID of the turn.
 
-| 실행 구간 | 구현 | 구간 합계 | 현재 요청 준비 | 다음 요청 선읽기 제출 | 모델 호출 | ID 읽기 | 저장과 정리 |
-|---|---|---:|---:|---:|---:|---:|---:|
-| 일반 242토큰 | Sym | 12,653.86 | 14.85 | 27.34 | 11,471.79 | 541.81 | 658.48 |
-| 일반 242토큰 | PyTorch | 13,028.17 | 13.11 | 8.99 | 11,676.35 | 518.72 | 678.65 |
-| 그래프 141토큰 | Sym | 2,986.81 | 3.97 | 8.75 | 14.36 | 2,710.36 | 249.77 |
-| 그래프 141토큰 | PyTorch | 2,985.98 | 4.28 | 3.18 | 15.27 | 2,709.53 | 250.52 |
+| Phase | Implementation | Total | Prepare current request | Issue next prefetch | Model call | Read ID | Writeback and cleanup |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 242 eager tokens | Sym | 12,653.86 | 14.85 | 27.34 | 11,471.79 | 541.81 | 658.48 |
+| 242 eager tokens | PyTorch | 13,028.17 | 13.11 | 8.99 | 11,676.35 | 518.72 | 678.65 |
+| 141 graph tokens | Sym | 2,986.81 | 3.97 | 8.75 | 14.36 | 2,710.36 | 249.77 |
+| 141 graph tokens | PyTorch | 2,985.98 | 4.28 | 3.18 | 15.27 | 2,709.53 | 250.52 |
 
-일반 실행에서는 모델 호출 안에서 대부분의 시간이 지나간다. 그래프는 호출이 빨리 돌아와 비동기 작업을 기다리는 시간이 ID를 읽는 구간에 많이 잡힌다. ID 읽기 시간이 길어진 부분을 토큰 한 개의 메모리 전송 비용으로 계산하면 안 된다. 각 열의 중앙값을 합해 전체 중앙값을 재구성할 수도 없다.
+In eager execution most time falls inside the model call. A graph launch returns quickly, moving much of the wait for asynchronous work to the ID read. That wait cannot be interpreted as the cost of moving a single ID. Summing column medians also cannot recover the overall median.
 
-이 진단에서 `shift`는 오히려 Sym이 6회 중 4회 빨랐다. 비계측 12쌍에서 관측한 전체 순위가 재현되지 않았다. **재현된 Sym 고유 비용은 검증과 복사 제출 시간이었고, 더 큰 처리량 차이가 집중된 일반 디코드 구간의 원인은 일부만 설명할 수 있었다.** CPU 실행과 드라이버 대기, GPU 메모리 압박을 각각의 기여율로 나눌 근거는 부족하다.
+In this diagnostic Sym won four of six `shift` pairs. The ordering across the 12 uninstrumented pairs did not repeat. **We reproduced the additional Sym validation and submission cost. The larger eager-decode gap remains partly unexplained.** The evidence cannot assign separate contributions to CPU execution, driver waits and GPU memory pressure.
 
-별도로 잰 스레드 CPU 시간이 차례 5,976회 중 1,491회에서 같은 구간의 경과 시간보다 길었다. 최대 차이는 약 8.10ms였다. 해당 시계는 분석에서 제외하고 [동일한 경과 시간 시계 기록](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/host-probe.csv)만 사용했다. 이 파일에는 감사용 원래 스레드 시간도 남겼다.
+In 1,491 of 5,976 turns the thread CPU clock exceeded wall time for the same interval. The largest discrepancy was about 8.10 ms. The analysis uses the [common wall clock](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/host-probe.csv) and excludes thread times. The file preserves the original readings for auditing.

@@ -2,11 +2,17 @@
 
 [Artifact catalog](https://github.com/JueonPark/sym/wiki/Artifacts) · [Issue #302](https://github.com/JueonPark/sym/issues/302) · [Baseline #297](https://github.com/JueonPark/sym/pull/297) · [Measured Sym path in PR #307](https://github.com/JueonPark/sym/pull/307)
 
-**[한국어 분석 보고서](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Results)** · [전체 측정표](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Tables) · [GPU·CPU 병목 분석](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis) · [실험 설계와 구현](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) · [재현 방법](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction) · [오프라인 비교 도구 ZIP](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/explore.zip)
+[Full report](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Results) · [Optimization priorities](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Strategy) · [All measurements](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Tables) · [GPU and CPU profiles](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Diagnosis) · [Methods](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods) · [Replay](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction) · [Offline explorer ZIP](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/explore.zip)
 
 **Reducing repeated KV traffic nearly halved 64K decode time.** For one 62-token response, retaining 18 of 36 layers on the GPU cut CPU-to-GPU reads from 559.9 to 284.4 GiB. Sym took 22.51 s before and 11.59 s after to reach the last token. Both paths read all layers for the first token, which took about 370 ms. A single-restore benchmark misses that difference.
 
 **Sym had no consistent lead over pure PyTorch with the same policy.** Across 18 paired rounds with four 16K requests and redistribution of freed GPU space, each implementation won nine. The median throughputs were 18.32 and 18.69 tokens/s for Sym and PyTorch respectively. Both use asynchronous PyTorch copies on this pinned, packed path.
+
+## Where Sym can help
+
+**Use a recurring workload where Sym can avoid work.** At 32K × 2, keeping 18 layers per request and reassigning space after EOS improved on fixed residency in six of six rounds. Sym won three of those rounds against PyTorch with the same policy. At 16K × 4 with repeated lengths, try four-token turns before increasing the interval. Check the longest gap per request alongside throughput.
+
+In an isolated 144 KiB transfer, Sym automatically combined 72 adjacent pinned views. Median completion was 0.306 ms versus 0.990 ms with individual PyTorch copies. Sym won 40/40 pairs with a median paired ratio of 3.338×. With an already packed input, PyTorch took 0.040 ms and Sym 0.108 ms. This probe excludes preparing the contiguous block. For a full 8K list, Sym reduced host submission time but lost on completion in 40/40 pairs. [Optimization priorities and controls](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Strategy) · [All 32 paired comparisons](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/opportunities.csv)
 
 ## Matched comparisons
 
@@ -22,7 +28,7 @@ Each row compares two Sym policies in one experiment. The last column applies th
 | 16K × 4, prefetch with eager decode → prefetch with CUDA Graphs, 279 tokens to EOS | Tokens/s | 20.53 | 35.60 | 36.01 |
 | Six staggered requests, compute misses in place and reuse KV for the same owner, 393 tokens to EOS | Tokens/s | 21.21 | 23.60 | 22.78 |
 
-The last three experiments use a local [experimental patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/slot_restore.patch) on a temporary copy of PR #307. The two 16K rows switch every four tokens. Their setup and validation took 2.53 s and 4.33 s respectively, outside the throughput window. In the final row, each request switches from turns of up to four tokens to turns of up to two after 24 decode steps. Graph preparation took 4.64 s outside the timing window.
+The last three experiments use a local [experimental patch](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/slot_restore.patch) on a temporary copy of PR #307. The two 16K rows switch every four tokens. Their setup and validation took 2.53 s and 4.33 s respectively, outside the throughput window. In the final row, each request switches from turns of up to four tokens to turns of up to two after 24 decode steps. Graph preparation took 4.64 s outside the timing window.
 
 Cold prefill is a separate cost. At 64K, pure PyTorch prefill with CPU export and two staging buffers took 40.95 s. Reusing the temporary MLP tensor in inference reduced this to 23.79 s. Packing just the current layer with the same tensor reuse took 24.17 s and left at least 853 MiB free, versus 337 MiB with two buffers. These measurements reflect memory pressure on the test GPU.
 
@@ -33,7 +39,7 @@ Cold prefill is a separate cost. At 64K, pure PyTorch prefill with CPU export an
 3. **Measure submission separately from completion.** For an 8K block, Sym and packed PyTorch took 203.60 and 44.50 μs to submit, then 46.14 and 46.00 ms in total. Try validating stable layouts once while checking lifetimes and ownership at each use. In a separate six-request probe, the 27.28 ms difference across 324 submissions was only 0.16% of elapsed time. Instrumentation reversed the ordering. The larger eager-decode gap remains partly unexplained.
 4. **Track response gaps alongside throughput.** At 16K × 4, six tokens per turn gave 39.70 tokens/s and raised p95 of the longest gap per request from 343 to 448 ms. With mixed arrivals and two cold 4K misses, direct prefill and reuse cut restores from 164 to 139, while the same p95 rose from 1,138 to 1,472 ms. Test a wait limit and chunked prefill together with reuse.
 
-[Prefill CSV](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/prefill.csv) · [Copy submission CSV](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/launch.csv) · [Policy comparisons](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/effects.csv) · [Paired repeats](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/cohort-pairs.csv) · [Graph setup costs](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/graph-costs.csv) · [Instrumented host timings](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/host-probe.csv) · [Run inventory](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/runs.json)
+[Prefill CSV](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/prefill.csv) · [Copy submission CSV](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/launch.csv) · [Policy comparisons](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/effects.csv) · [Paired repeats](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/cohort-pairs.csv) · [Graph setup costs](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/graph-costs.csv) · [Instrumented host timings](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/host-probe.csv) · [Run inventory](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/runs.json)
 
 ## Scope and checks
 
@@ -46,15 +52,15 @@ Cold prefill is a separate cost. At 64K, pure PyTorch prefill with CPU export an
 
 | Field | Value |
 | --- | --- |
-| Identifier | `qwen-serving-issue302-2026-12-14-v1` |
+| Identifier | `qwen-serving-issue302-2026-12-14-v2` |
 | Measured Sym checkout | [8811b1583ad9ac1dbbeb374a819bf32f129673c3](https://github.com/JueonPark/sym/tree/8811b1583ad9ac1dbbeb374a819bf32f129673c3) |
 | Runtime and compiler base | [274e4d91e467abae04e2c0c97cc0de569965a6cc](https://github.com/JueonPark/sym/tree/274e4d91e467abae04e2c0c97cc0de569965a6cc) |
-| Archive | `sym-issue302-2026-12-14-v1.tar.gz` · 58,335,873 bytes · [part 1](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/sym-issue302-2026-12-14-v1.tar.gz.part-001) and [part 2](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/sym-issue302-2026-12-14-v1.tar.gz.part-002) |
-| SHA-256 | `7f2cd68e900bd0db7d39dd2f08bf8308641f148f995e31d6bd0cc1291424ea1e` |
+| Archive | `sym-issue302-2026-12-14-v2.tar.gz` · 58,334,576 bytes · [part 1](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/sym-issue302-2026-12-14-v2.tar.gz.part-001) and [part 2](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/sym-issue302-2026-12-14-v2.tar.gz.part-002) |
+| SHA-256 | `6ba08478bc4b7d4e720e280074d89e4f3848d67148ec3564cb71053cc0090c6f` |
 
-[Download manifest](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/manifest.json) · [Checksums for parts, archive and quick downloads](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/SHA256SUMS) · [Offline explorer ZIP](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/explore.zip)
+[Download manifest](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/manifest.json) · [Checksums for parts, archive and quick downloads](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/SHA256SUMS) · [Offline explorer ZIP](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/explore.zip)
 
-The archive contains 344 checksummed files plus the inventory. The full report, 87 JSONL files, 103 CSV files, measurement drivers, prototype patch and HTML explorer retain their original bytes. Twelve logs have local paths normalized. Eleven fresh SQLite databases contain the CUDA and NVTX columns used for analysis. Raw Nsight captures and unrestricted exports contain process environment and device metadata and remain private. See `PUBLICATION.md` and `trace_export.py` for the exact scope. For a quick comparison, unzip the explorer and open `explore.html` locally. It contains 63 experiments and 266 policy entries.
+The English archive contains 347 checksummed files plus the inventory. The 87 JSONL files, 103 original CSV files, measurement drivers and prototype patch retain their original bytes. The new paired analysis adds one CSV derived from existing records. Twelve logs have local paths normalized. Eleven fresh SQLite databases contain the CUDA and NVTX columns used for analysis. Raw Nsight captures and unrestricted exports contain process environment and device metadata and remain private. See `PUBLICATION.md` and `trace_export.py` for the exact scope. For a quick comparison, unzip the explorer and open `explore.html` locally. It contains 63 experiments and 266 policy entries.
 
 ## Anonymous download and CPU replay
 
@@ -64,15 +70,16 @@ Run in an empty directory with Python 3.10+ and standard shell utilities. The Wi
 set -eu
 curl -fsSL https://raw.githubusercontent.com/wiki/JueonPark/sym/scripts/fetch_artifact.py -o fetch_artifact.py
 printf '%s  %s\n' f8475b9b97513a113037a95a9d508787e74302c93a23fb9489ad735f4c7aabe2 fetch_artifact.py | sha256sum -c -
-python3 -B -S fetch_artifact.py https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/manifest.json --output .
-printf '%s  %s\n' 7f2cd68e900bd0db7d39dd2f08bf8308641f148f995e31d6bd0cc1291424ea1e sym-issue302-2026-12-14-v1.tar.gz | sha256sum -c -
-tar -xzf sym-issue302-2026-12-14-v1.tar.gz
+python3 -B -S fetch_artifact.py https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/manifest.json --output .
+printf '%s  %s\n' 6ba08478bc4b7d4e720e280074d89e4f3848d67148ec3564cb71053cc0090c6f sym-issue302-2026-12-14-v2.tar.gz | sha256sum -c -
+tar -xzf sym-issue302-2026-12-14-v2.tar.gz
 cd qwen-serving
 sha256sum -c SHA256SUMS
 python3 -X utf8 -B -S verify.py --traces
 python3 -X utf8 -B -S summarize.py
 python3 -X utf8 -B -S traffic_analysis.py $(cat traffic-cases.txt)
 python3 -X utf8 -B -S effects.py
+python3 -X utf8 -B -S opportunities.py
 python3 -X utf8 -B -S appendix.py
 python3 -X utf8 -B -S explore.py
 python3 -X utf8 -B -S verify.py
@@ -84,6 +91,10 @@ Use the [environment, paths and execution commands](https://github.com/JueonPark
 
 ## Publication verification
 
-On 2026-12-14 an anonymous download of both pieces reproduced the archive hash. CPU replay with Python 3.10.12 checked all 11 event databases and 448 values in the report tables. All 344 file hashes matched before and after regenerating the summaries, tables and interactive explorer. The 87 JSONL files and 103 CSV files also matched the original study byte for byte. This check used saved measurements.
+On 2026-12-14 an anonymous download of both pieces reproduced the archive hash. CPU replay with Python 3.10.12 checked all 11 event databases and 448 values in the report tables. All 347 file hashes matched before and after regenerating the summaries, tables and interactive explorer. The 87 JSONL files and 103 original CSV files also matched the original study byte for byte. The verifier also regenerated the 32 paired transfer comparisons. This check used saved measurements.
 
-[Machine-readable publication verification](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/verification.json)
+[Machine-readable publication verification](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v2/verification.json)
+
+## Version history
+
+The English v2 edition translates the full report, tables, implementation notes, replay guide and offline explorer. It adds the [optimization analysis](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Strategy) and its reproducible copy comparisons using the same GPU measurements. The [original v1 publication record](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-V1) retains the earlier checksums and download for provenance.
