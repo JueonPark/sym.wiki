@@ -81,3 +81,9 @@ python3 -X utf8 -B -S verify.py
 ## GPU rerun
 
 Use the [environment, paths and execution commands](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302-Methods#reproduction) in `REPLAY.md`. Supply the pinned model, dataset, compiler, runtime and virtual environment separately. Place the study under `build/qwen-serving` in a separate workspace to preserve existing results. Run `python3 build/qwen-serving/replay.py` to list all 87 commands. Only `--execute` launches a GPU run. The drivers evolved during collection and the packaged versions retain the earlier modes.
+
+## Publication verification
+
+On 2026-12-14 an anonymous download of both pieces reproduced the archive hash. CPU replay with Python 3.10.12 checked all 11 event databases and 448 values in the report tables. All 344 file hashes matched before and after regenerating the summaries, tables and interactive explorer. The 87 JSONL files and 103 CSV files also matched the original study byte for byte. This check used saved measurements.
+
+[Machine-readable publication verification](https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/verification.json)

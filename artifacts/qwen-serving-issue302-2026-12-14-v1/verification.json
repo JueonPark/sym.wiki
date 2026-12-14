@@ -1,0 +1,166 @@
+{
+  "artifact_id": "qwen-serving-issue302-2026-12-14-v1",
+  "wiki_publication_commit": "0817cf9d19513a811b245394261b8ad931e5b2d5",
+  "source_commit": "8811b1583ad9ac1dbbeb374a819bf32f129673c3",
+  "verified_on_utc": "2026-12-14",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/manifest.json",
+  "download": "Anonymous HTTPS with the Sym Wiki download helper",
+  "helper_sha256": "f8475b9b97513a113037a95a9d508787e74302c93a23fb9489ad735f4c7aabe2",
+  "archive_sha256": "7f2cd68e900bd0db7d39dd2f08bf8308641f148f995e31d6bd0cc1291424ea1e",
+  "archive_bytes": 58335873,
+  "parts_verified": 2,
+  "files_verified": 344,
+  "additional_inventory": "qwen-serving/SHA256SUMS",
+  "all_checksums_match_after_reanalysis": true,
+  "cpu_environment": {
+    "python": "3.10.12",
+    "sqlite": "3.37.2",
+    "modules": "standard library only"
+  },
+  "replay_scope": "Saved data, no new GPU execution",
+  "source_comparison": {
+    "unaltered_jsonl_files": 87,
+    "unaltered_csv_files": 103,
+    "original_report_html_and_patch_byte_identical": true,
+    "logs_with_paths_normalized": 12,
+    "private_data_excluded": "Original Nsight captures and unfiltered exports including host environment and device metadata"
+  },
+  "observations": {
+    "uninstrumented_serving_trials": 2884,
+    "uninstrumented_output_tokens": 298040,
+    "profiled_host_trials": 36,
+    "profiled_host_output_tokens": 14148,
+    "prefill_restore_export_records": 2120,
+    "nsight_sqlite_projections": 11,
+    "validated_report_table_numbers": 448,
+    "local_references_checked": 185,
+    "policy_comparisons": 176,
+    "graph_cost_comparisons": 34,
+    "paired_repeats_rows": 96,
+    "traffic_phase_records": 2136,
+    "replay_commands_listed": 87
+  },
+  "selected_file_sha256": {
+    "SHA256SUMS": "a4fbbb37fe541c8e88aad963dd8fc9113aa88629973a79373d48cedbb9f0c522",
+    "REPORT.md": "673cf13ac1afc0ff45f21ccee428071e9d34f626b3b26f6e41b73d04fa56dba8",
+    "TABLES.md": "51afc085cd2b29e751d7ca95655b0d46bcfe11f2cfbc2f11daed2c4152946cf8",
+    "prefill.csv": "52f37f5e6f9a068d28668c38355a0d9b90cac336e4d04e2bb106cda4df4376e5",
+    "serving.csv": "f4f8ca89163c2e3560383dcc7b6f9186c535623e445afeda0b684d34a2a3ef6e",
+    "trials.csv": "1c6be04a08a3bad188203f67fa9bb6de002dde6d2981adb5491cab61b0bbf29a",
+    "effects.csv": "d387979d0539a50c5e17bd911d9a760404f9817218bf53245e3b2f09995ebbf5",
+    "cohort-pairs.csv": "b497863d49b2ec848bcb504ba71b5bc207e22c4b828bc5fd3653aa3dc7788066",
+    "graph-costs.csv": "74c3e2b9b11e49f3ba1b4c1c40b14a11fe32080e3827328e8abe596f117f8da5",
+    "host-probe.csv": "99a7d6f88c8be0572a4d1e9007c0de64941482125294a241b02b653e0a003712",
+    "traffic-phases.csv": "2bb05e6611314ee554b0a90fe04b200ac6c70b9f5acfb77cf87ec29f34431055",
+    "explore.html": "45b8cd7faeb2d1b8dcff170cce55178049726736046751e77680626fa6aed94d",
+    "slot_restore.patch": "6916d88f3ddcc9af52c33718ce28abe9a708550350955c0e37b21e1258532c4b",
+    "runs.json": "d97b175356bd4e617d4f23038e7344ca14dedb97f215bb9d125deaf8aac549e9"
+  },
+  "trace_rows": {
+    "runs/boundary16.sqlite": {
+      "NVTX_EVENTS": 3273,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 93140,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 91338,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 126,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 42,
+      "StringIds": 34
+    },
+    "runs/boundary16r.sqlite": {
+      "NVTX_EVENTS": 3273,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 93138,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 91338,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 126,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 42,
+      "StringIds": 34
+    },
+    "runs/gap16.sqlite": {
+      "NVTX_EVENTS": 3440,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 179606,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 173740,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 3124,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 84,
+      "StringIds": 34
+    },
+    "runs/grouptrace8.sqlite": {
+      "NVTX_EVENTS": 7583,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 322157,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 263698,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 11872,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 126,
+      "StringIds": 38
+    },
+    "runs/pretrace16.sqlite": {
+      "NVTX_EVENTS": 325,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 16504,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 13835,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 163,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 5,
+      "StringIds": 44
+    },
+    "runs/pretrace8.sqlite": {
+      "NVTX_EVENTS": 325,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 16491,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 13835,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 163,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 5,
+      "StringIds": 44
+    },
+    "runs/trace64.sqlite": {
+      "NVTX_EVENTS": 3417,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 144278,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 118486,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 4738,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 56,
+      "StringIds": 36
+    },
+    "runs/trace8.sqlite": {
+      "NVTX_EVENTS": 3653,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 158316,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 148604,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 2402,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 70,
+      "StringIds": 35
+    },
+    "runs/tracebatch16.sqlite": {
+      "NVTX_EVENTS": 5600,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 278357,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 221144,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 1652,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 104,
+      "StringIds": 35
+    },
+    "runs/traceslot16.sqlite": {
+      "NVTX_EVENTS": 2276,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 90765,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 426288,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 16408,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 208,
+      "StringIds": 37
+    },
+    "runs/traceslot8.sqlite": {
+      "NVTX_EVENTS": 2276,
+      "CUPTI_ACTIVITY_KIND_RUNTIME": 90413,
+      "CUPTI_ACTIVITY_KIND_KERNEL": 425936,
+      "CUPTI_ACTIVITY_KIND_MEMCPY": 16408,
+      "CUPTI_ACTIVITY_KIND_MEMSET": 208,
+      "StringIds": 37
+    }
+  },
+  "documented_commands": [
+    "set -eu",
+    "curl -fsSL https://raw.githubusercontent.com/wiki/JueonPark/sym/scripts/fetch_artifact.py -o fetch_artifact.py",
+    "printf '%s  %s\\n' f8475b9b97513a113037a95a9d508787e74302c93a23fb9489ad735f4c7aabe2 fetch_artifact.py | sha256sum -c -",
+    "python3 -B -S fetch_artifact.py https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/qwen-serving-issue302-2026-12-14-v1/manifest.json --output .",
+    "printf '%s  %s\\n' 7f2cd68e900bd0db7d39dd2f08bf8308641f148f995e31d6bd0cc1291424ea1e sym-issue302-2026-12-14-v1.tar.gz | sha256sum -c -",
+    "tar -xzf sym-issue302-2026-12-14-v1.tar.gz",
+    "cd qwen-serving",
+    "sha256sum -c SHA256SUMS",
+    "python3 -X utf8 -B -S verify.py --traces",
+    "python3 -X utf8 -B -S summarize.py",
+    "python3 -X utf8 -B -S traffic_analysis.py $(cat traffic-cases.txt)",
+    "python3 -X utf8 -B -S effects.py",
+    "python3 -X utf8 -B -S appendix.py",
+    "python3 -X utf8 -B -S explore.py",
+    "python3 -X utf8 -B -S verify.py"
+  ]
+}
