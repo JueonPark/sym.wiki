@@ -1,0 +1,238 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="1040" viewBox="0 0 920 1040">
+<title>CPU transforms, DMA, GPU kernels and synchronization by buffer count</title>
+<rect width="920" height="1040" fill="white"/>
+<g font-family="sans-serif" font-size="13" fill="#183344">
+<text x="24" y="32" font-size="22">FP32 to FP16 on the CPU  /  one profiled completion per row</text>
+<text x="24" y="56" font-size="13">Each pair shares its own time axis. D2H copies the FP32 input. H2D copies the FP16 result.</text>
+<text x="24" y="90" font-size="16">H2D   /   131,072 elements</text>
+<text x="184" y="90" font-size="12">0.000 ms</text>
+<path d="M198 98 v190" stroke="#e1e8ee"/>
+<text x="348" y="90" font-size="12">0.075 ms</text>
+<path d="M362 98 v190" stroke="#e1e8ee"/>
+<text x="512" y="90" font-size="12">0.150 ms</text>
+<path d="M526 98 v190" stroke="#e1e8ee"/>
+<text x="676" y="90" font-size="12">0.225 ms</text>
+<path d="M690 98 v190" stroke="#e1e8ee"/>
+<text x="840" y="90" font-size="12">0.300 ms</text>
+<path d="M854 98 v190" stroke="#e1e8ee"/>
+<text x="24" y="147" font-size="13">1 slot</text>
+<text x="95" y="116" font-size="13">CPU work</text>
+<rect x="309.752" y="104" width="17.922" height="14" fill="#13796b"><title>51106–59302 ns</title></rect>
+<text x="95" y="137" font-size="13">DMA</text>
+<rect x="400.706" y="125" width="22.993" height="14" fill="#2663a4"><title>92701–103216 ns</title></rect>
+<text x="95" y="158" font-size="13">GPU kernels</text>
+<text x="204" y="158" font-size="12">none</text>
+<text x="95" y="179" font-size="13">Sync</text>
+<rect x="302.057" y="167" width="2.125" height="14" fill="#755c96"><title>47587–48559 ns</title></rect>
+<rect x="367.169" y="167" width="42.113" height="14" fill="#755c96"><title>77364–96623 ns</title></rect>
+<rect x="459.195" y="167" width="2.698" height="14" fill="#755c96"><title>119449–120683 ns</title></rect>
+<path d="M467.570 104 v80" stroke="#183344" stroke-dasharray="3 2"/>
+<text x="24" y="245" font-size="13">2 slots</text>
+<text x="95" y="214" font-size="13">CPU work</text>
+<rect x="315.555" y="202" width="181.946" height="14" fill="#13796b"><title>53760–136967 ns</title></rect>
+<text x="95" y="235" font-size="13">DMA</text>
+<rect x="581.725" y="223" width="23.264" height="14" fill="#2663a4"><title>175484–186123 ns</title></rect>
+<text x="95" y="256" font-size="13">GPU kernels</text>
+<text x="204" y="256" font-size="12">none</text>
+<text x="95" y="277" font-size="13">Sync</text>
+<rect x="307.585" y="265" width="1.913" height="14" fill="#755c96"><title>50115–50990 ns</title></rect>
+<rect x="554.514" y="265" width="36.202" height="14" fill="#755c96"><title>163040–179596 ns</title></rect>
+<rect x="655.446" y="265" width="3.252" height="14" fill="#755c96"><title>209198–210685 ns</title></rect>
+<path d="M667.987 202 v80" stroke="#183344" stroke-dasharray="3 2"/>
+<text x="24" y="325" font-size="16">H2D   /   8,388,608 elements</text>
+<text x="184" y="325" font-size="12">0.000 ms</text>
+<path d="M198 333 v190" stroke="#e1e8ee"/>
+<text x="348" y="325" font-size="12">0.450 ms</text>
+<path d="M362 333 v190" stroke="#e1e8ee"/>
+<text x="512" y="325" font-size="12">0.900 ms</text>
+<path d="M526 333 v190" stroke="#e1e8ee"/>
+<text x="676" y="325" font-size="12">1.350 ms</text>
+<path d="M690 333 v190" stroke="#e1e8ee"/>
+<text x="840" y="325" font-size="12">1.800 ms</text>
+<path d="M854 333 v190" stroke="#e1e8ee"/>
+<text x="24" y="382" font-size="13">1 slot</text>
+<text x="95" y="351" font-size="13">CPU work</text>
+<rect x="219.460" y="339" width="10.799" height="14" fill="#13796b"><title>58883–88514 ns</title></rect>
+<rect x="258.198" y="339" width="13.229" height="14" fill="#13796b"><title>165178–201478 ns</title></rect>
+<rect x="296.884" y="339" width="12.496" height="14" fill="#13796b"><title>271327–305615 ns</title></rect>
+<rect x="333.504" y="339" width="12.336" height="14" fill="#13796b"><title>371809–405659 ns</title></rect>
+<rect x="374.988" y="339" width="14.126" height="14" fill="#13796b"><title>485638–524398 ns</title></rect>
+<rect x="415.902" y="339" width="12.563" height="14" fill="#13796b"><title>597903–632375 ns</title></rect>
+<rect x="453.344" y="339" width="15.210" height="14" fill="#13796b"><title>700640–742374 ns</title></rect>
+<rect x="492.501" y="339" width="12.269" height="14" fill="#13796b"><title>808082–841748 ns</title></rect>
+<rect x="528.809" y="339" width="12.138" height="14" fill="#13796b"><title>907708–941014 ns</title></rect>
+<rect x="564.979" y="339" width="12.113" height="14" fill="#13796b"><title>1006955–1040193 ns</title></rect>
+<rect x="601.376" y="339" width="12.191" height="14" fill="#13796b"><title>1106824–1140276 ns</title></rect>
+<rect x="637.319" y="339" width="12.188" height="14" fill="#13796b"><title>1205449–1238891 ns</title></rect>
+<rect x="675.250" y="339" width="12.818" height="14" fill="#13796b"><title>1309528–1344700 ns</title></rect>
+<rect x="716.306" y="339" width="12.252" height="14" fill="#13796b"><title>1422181–1455798 ns</title></rect>
+<rect x="753.007" y="339" width="12.234" height="14" fill="#13796b"><title>1522886–1556455 ns</title></rect>
+<rect x="789.879" y="339" width="12.227" height="14" fill="#13796b"><title>1624058–1657607 ns</title></rect>
+<text x="95" y="372" font-size="13">DMA</text>
+<rect x="245.455" y="360" width="14.252" height="14" fill="#2663a4"><title>130213–169318 ns</title></rect>
+<rect x="284.355" y="360" width="14.229" height="14" fill="#2663a4"><title>236949–275992 ns</title></rect>
+<rect x="321.100" y="360" width="14.229" height="14" fill="#2663a4"><title>337775–376817 ns</title></rect>
+<rect x="357.358" y="360" width="14.308" height="14" fill="#2663a4"><title>437262–476522 ns</title></rect>
+<rect x="403.411" y="360" width="14.217" height="14" fill="#2663a4"><title>563628–602639 ns</title></rect>
+<rect x="440.655" y="360" width="14.229" height="14" fill="#2663a4"><title>665822–704865 ns</title></rect>
+<rect x="480.042" y="360" width="14.229" height="14" fill="#2663a4"><title>773896–812938 ns</title></rect>
+<rect x="516.379" y="360" width="14.263" height="14" fill="#2663a4"><title>873601–912737 ns</title></rect>
+<rect x="552.467" y="360" width="14.319" height="14" fill="#2663a4"><title>972622–1011913 ns</title></rect>
+<rect x="588.691" y="360" width="14.229" height="14" fill="#2663a4"><title>1072017–1111059 ns</title></rect>
+<rect x="625.005" y="360" width="14.229" height="14" fill="#2663a4"><title>1171660–1210702 ns</title></rect>
+<rect x="662.725" y="360" width="14.263" height="14" fill="#2663a4"><title>1275160–1314296 ns</title></rect>
+<rect x="703.881" y="360" width="14.217" height="14" fill="#2663a4"><title>1388087–1427098 ns</title></rect>
+<rect x="740.478" y="360" width="14.217" height="14" fill="#2663a4"><title>1488508–1527519 ns</title></rect>
+<rect x="777.382" y="360" width="14.229" height="14" fill="#2663a4"><title>1589769–1628811 ns</title></rect>
+<rect x="813.754" y="360" width="14.229" height="14" fill="#2663a4"><title>1689568–1728610 ns</title></rect>
+<text x="95" y="393" font-size="13">GPU kernels</text>
+<text x="204" y="393" font-size="12">none</text>
+<text x="95" y="414" font-size="13">Sync</text>
+<rect x="217.826" y="402" width="0.379" height="14" fill="#755c96"><title>54401–55441 ns</title></rect>
+<rect x="239.165" y="402" width="18.193" height="14" fill="#755c96"><title>112954–162874 ns</title></rect>
+<rect x="278.953" y="402" width="17.119" height="14" fill="#755c96"><title>222127–269101 ns</title></rect>
+<rect x="315.537" y="402" width="17.233" height="14" fill="#755c96"><title>322511–369797 ns</title></rect>
+<rect x="352.001" y="402" width="21.307" height="14" fill="#755c96"><title>422565–481030 ns</title></rect>
+<rect x="397.862" y="402" width="17.215" height="14" fill="#755c96"><title>548401–595638 ns</title></rect>
+<rect x="435.410" y="402" width="16.943" height="14" fill="#755c96"><title>651429–697918 ns</title></rect>
+<rect x="474.680" y="402" width="17.031" height="14" fill="#755c96"><title>759183–805914 ns</title></rect>
+<rect x="510.978" y="402" width="17.095" height="14" fill="#755c96"><title>858780–905686 ns</title></rect>
+<rect x="547.073" y="402" width="17.144" height="14" fill="#755c96"><title>957823–1004865 ns</title></rect>
+<rect x="583.183" y="402" width="17.237" height="14" fill="#755c96"><title>1056904–1104200 ns</title></rect>
+<rect x="621.234" y="402" width="15.412" height="14" fill="#755c96"><title>1161314–1203602 ns</title></rect>
+<rect x="655.526" y="402" width="18.944" height="14" fill="#755c96"><title>1255408–1307389 ns</title></rect>
+<rect x="696.590" y="402" width="18.997" height="14" fill="#755c96"><title>1368081–1420208 ns</title></rect>
+<rect x="734.807" y="402" width="17.410" height="14" fill="#755c96"><title>1472947–1520718 ns</title></rect>
+<rect x="771.895" y="402" width="17.148" height="14" fill="#755c96"><title>1574712–1621764 ns</title></rect>
+<rect x="808.200" y="402" width="17.212" height="14" fill="#755c96"><title>1674328–1721555 ns</title></rect>
+<rect x="839.364" y="402" width="0.659" height="14" fill="#755c96"><title>1759839–1761647 ns</title></rect>
+<path d="M841.110 339 v80" stroke="#183344" stroke-dasharray="3 2"/>
+<text x="24" y="480" font-size="13">2 slots</text>
+<text x="95" y="449" font-size="13">CPU work</text>
+<rect x="220.030" y="437" width="11.515" height="14" fill="#13796b"><title>60448–92043 ns</title></rect>
+<rect x="240.349" y="437" width="15.635" height="14" fill="#13796b"><title>116201–159102 ns</title></rect>
+<rect x="263.396" y="437" width="11.943" height="14" fill="#13796b"><title>179440–212211 ns</title></rect>
+<rect x="299.531" y="437" width="14.491" height="14" fill="#13796b"><title>278590–318351 ns</title></rect>
+<rect x="332.636" y="437" width="17.010" height="14" fill="#13796b"><title>369428–416101 ns</title></rect>
+<rect x="365.943" y="437" width="20.655" height="14" fill="#13796b"><title>460820–517496 ns</title></rect>
+<rect x="408.533" y="437" width="16.294" height="14" fill="#13796b"><title>577682–622391 ns</title></rect>
+<rect x="443.353" y="437" width="11.823" height="14" fill="#13796b"><title>673225–705666 ns</title></rect>
+<rect x="474.503" y="437" width="14.933" height="14" fill="#13796b"><title>758697–799673 ns</title></rect>
+<rect x="509.685" y="437" width="15.823" height="14" fill="#13796b"><title>855232–898648 ns</title></rect>
+<rect x="545.557" y="437" width="15.026" height="14" fill="#13796b"><title>953662–994891 ns</title></rect>
+<rect x="581.454" y="437" width="13.116" height="14" fill="#13796b"><title>1052161–1088150 ns</title></rect>
+<rect x="614.003" y="437" width="14.774" height="14" fill="#13796b"><title>1141472–1182011 ns</title></rect>
+<rect x="646.701" y="437" width="11.887" height="14" fill="#13796b"><title>1231192–1263808 ns</title></rect>
+<rect x="677.227" y="437" width="14.725" height="14" fill="#13796b"><title>1314953–1355356 ns</title></rect>
+<rect x="710.577" y="437" width="12.106" height="14" fill="#13796b"><title>1406462–1439680 ns</title></rect>
+<text x="95" y="470" font-size="13">DMA</text>
+<rect x="248.512" y="458" width="14.297" height="14" fill="#2663a4"><title>138599–177828 ns</title></rect>
+<rect x="279.815" y="458" width="14.807" height="14" fill="#2663a4"><title>224492–265121 ns</title></rect>
+<rect x="295.132" y="458" width="14.319" height="14" fill="#2663a4"><title>266521–305812 ns</title></rect>
+<rect x="329.587" y="458" width="15.963" height="14" fill="#2663a4"><title>361062–404864 ns</title></rect>
+<rect x="368.974" y="458" width="14.229" height="14" fill="#2663a4"><title>469136–508178 ns</title></rect>
+<rect x="405.402" y="458" width="14.467" height="14" fill="#2663a4"><title>569090–608785 ns</title></rect>
+<rect x="439.732" y="458" width="14.319" height="14" fill="#2663a4"><title>663289–702580 ns</title></rect>
+<rect x="472.600" y="458" width="14.217" height="14" fill="#2663a4"><title>753475–792486 ns</title></rect>
+<rect x="505.524" y="458" width="14.433" height="14" fill="#2663a4"><title>843816–883418 ns</title></rect>
+<rect x="540.807" y="458" width="14.864" height="14" fill="#2663a4"><title>940628–981412 ns</title></rect>
+<rect x="575.250" y="458" width="14.365" height="14" fill="#2663a4"><title>1035138–1074554 ns</title></rect>
+<rect x="610.590" y="458" width="14.388" height="14" fill="#2663a4"><title>1132106–1171584 ns</title></rect>
+<rect x="643.412" y="458" width="14.297" height="14" fill="#2663a4"><title>1222167–1261396 ns</title></rect>
+<rect x="673.514" y="458" width="14.739" height="14" fill="#2663a4"><title>1304763–1345205 ns</title></rect>
+<rect x="706.574" y="458" width="14.297" height="14" fill="#2663a4"><title>1395477–1434706 ns</title></rect>
+<rect x="737.537" y="458" width="14.569" height="14" fill="#2663a4"><title>1480437–1520412 ns</title></rect>
+<text x="95" y="491" font-size="13">GPU kernels</text>
+<text x="204" y="491" font-size="12">none</text>
+<text x="95" y="512" font-size="13">Sync</text>
+<rect x="217.972" y="500" width="0.422" height="14" fill="#755c96"><title>54800–55957 ns</title></rect>
+<rect x="262.152" y="500" width="0.563" height="14" fill="#755c96"><title>176028–177573 ns</title></rect>
+<rect x="286.769" y="500" width="10.965" height="14" fill="#755c96"><title>243573–273661 ns</title></rect>
+<rect x="329.189" y="500" width="1.527" height="14" fill="#755c96"><title>359969–364159 ns</title></rect>
+<rect x="364.306" y="500" width="0.479" height="14" fill="#755c96"><title>456328–457641 ns</title></rect>
+<rect x="406.308" y="500" width="0.730" height="14" fill="#755c96"><title>571577–573580 ns</title></rect>
+<rect x="441.918" y="500" width="0.503" height="14" fill="#755c96"><title>669288–670669 ns</title></rect>
+<rect x="471.895" y="500" width="0.914" height="14" fill="#755c96"><title>751542–754050 ns</title></rect>
+<rect x="508.072" y="500" width="0.475" height="14" fill="#755c96"><title>850808–852111 ns</title></rect>
+<rect x="543.782" y="500" width="0.634" height="14" fill="#755c96"><title>948792–950532 ns</title></rect>
+<rect x="580.055" y="500" width="0.436" height="14" fill="#755c96"><title>1048321–1049516 ns</title></rect>
+<rect x="612.129" y="500" width="0.864" height="14" fill="#755c96"><title>1136330–1138702 ns</title></rect>
+<rect x="644.859" y="500" width="0.808" height="14" fill="#755c96"><title>1226137–1228354 ns</title></rect>
+<rect x="675.247" y="500" width="0.847" height="14" fill="#755c96"><title>1309519–1311842 ns</title></rect>
+<rect x="708.480" y="500" width="1.088" height="14" fill="#755c96"><title>1400707–1403691 ns</title></rect>
+<rect x="739.243" y="500" width="0.840" height="14" fill="#755c96"><title>1485119–1487423 ns</title></rect>
+<rect x="740.699" y="500" width="8.950" height="14" fill="#755c96"><title>1489114–1513671 ns</title></rect>
+<rect x="764.678" y="500" width="0.737" height="14" fill="#755c96"><title>1554909–1556931 ns</title></rect>
+<path d="M766.910 437 v80" stroke="#183344" stroke-dasharray="3 2"/>
+<text x="24" y="560" font-size="16">D2H   /   131,072 elements</text>
+<text x="184" y="560" font-size="12">0.000 ms</text>
+<path d="M198 568 v190" stroke="#e1e8ee"/>
+<text x="348" y="560" font-size="12">0.075 ms</text>
+<path d="M362 568 v190" stroke="#e1e8ee"/>
+<text x="512" y="560" font-size="12">0.150 ms</text>
+<path d="M526 568 v190" stroke="#e1e8ee"/>
+<text x="676" y="560" font-size="12">0.225 ms</text>
+<path d="M690 568 v190" stroke="#e1e8ee"/>
+<text x="840" y="560" font-size="12">0.300 ms</text>
+<path d="M854 568 v190" stroke="#e1e8ee"/>
+<text x="24" y="617" font-size="13">1 slot</text>
+<text x="95" y="586" font-size="13">CPU work</text>
+<rect x="464.209" y="574" width="211.048" height="14" fill="#13796b"><title>121742–218258 ns</title></rect>
+<text x="95" y="607" font-size="13">DMA</text>
+<rect x="428.993" y="595" width="43.537" height="14" fill="#2663a4"><title>105637–125547 ns</title></rect>
+<text x="95" y="628" font-size="13">GPU kernels</text>
+<text x="204" y="628" font-size="12">none</text>
+<text x="95" y="649" font-size="13">Sync</text>
+<rect x="325.312" y="637" width="2.296" height="14" fill="#755c96"><title>58222–59272 ns</title></rect>
+<rect x="377.796" y="637" width="80.631" height="14" fill="#755c96"><title>82224–119098 ns</title></rect>
+<rect x="734.905" y="637" width="4.529" height="14" fill="#755c96"><title>245536–247607 ns</title></rect>
+<path d="M744.982 574 v80" stroke="#183344" stroke-dasharray="3 2"/>
+<text x="24" y="715" font-size="13">2 slots</text>
+<text x="95" y="684" font-size="13">CPU work</text>
+<rect x="435.938" y="672" width="212.833" height="14" fill="#13796b"><title>108813–206145 ns</title></rect>
+<text x="95" y="705" font-size="13">DMA</text>
+<rect x="401.314" y="693" width="43.537" height="14" fill="#2663a4"><title>92979–112889 ns</title></rect>
+<text x="95" y="726" font-size="13">GPU kernels</text>
+<text x="204" y="726" font-size="12">none</text>
+<text x="95" y="747" font-size="13">Sync</text>
+<rect x="304.353" y="735" width="1.955" height="14" fill="#755c96"><title>48637–49531 ns</title></rect>
+<rect x="353.310" y="735" width="77.229" height="14" fill="#755c96"><title>71026–106344 ns</title></rect>
+<rect x="712.479" y="735" width="4.168" height="14" fill="#755c96"><title>235280–237186 ns</title></rect>
+<path d="M724.512 672 v80" stroke="#183344" stroke-dasharray="3 2"/>
+<text x="24" y="795" font-size="16">D2H   /   8,388,608 elements</text>
+<text x="184" y="795" font-size="12">0.000 ms</text>
+<path d="M198 803 v190" stroke="#e1e8ee"/>
+<text x="348" y="795" font-size="12">3.425 ms</text>
+<path d="M362 803 v190" stroke="#e1e8ee"/>
+<text x="512" y="795" font-size="12">6.850 ms</text>
+<path d="M526 803 v190" stroke="#e1e8ee"/>
+<text x="676" y="795" font-size="12">10.275 ms</text>
+<path d="M690 803 v190" stroke="#e1e8ee"/>
+<text x="840" y="795" font-size="12">13.700 ms</text>
+<path d="M854 803 v190" stroke="#e1e8ee"/>
+<text x="24" y="852" font-size="13">1 slot</text>
+<text x="95" y="821" font-size="13">CPU work</text>
+<rect x="266.039" y="809" width="580.648" height="14" fill="#13796b"><title>1420927–13547267 ns</title></rect>
+<text x="95" y="842" font-size="13">DMA</text>
+<rect x="206.805" y="830" width="59.167" height="14" fill="#2663a4"><title>183891–1419552 ns</title></rect>
+<text x="95" y="863" font-size="13">GPU kernels</text>
+<text x="204" y="863" font-size="12">none</text>
+<text x="95" y="884" font-size="13">Sync</text>
+<rect x="203.554" y="872" width="0.069" height="14" fill="#755c96"><title>115997–117436 ns</title></rect>
+<rect x="205.855" y="872" width="59.896" height="14" fill="#755c96"><title>164051–1414919 ns</title></rect>
+<rect x="848.944" y="872" width="0.191" height="14" fill="#755c96"><title>13594406–13598392 ns</title></rect>
+<path d="M849.353 809 v80" stroke="#183344" stroke-dasharray="3 2"/>
+<text x="24" y="950" font-size="13">2 slots</text>
+<text x="95" y="919" font-size="13">CPU work</text>
+<rect x="264.368" y="907" width="321.144" height="14" fill="#13796b"><title>1386037–8092849 ns</title></rect>
+<text x="95" y="940" font-size="13">DMA</text>
+<rect x="205.233" y="928" width="59.135" height="14" fill="#2663a4"><title>151056–1386034 ns</title></rect>
+<text x="95" y="961" font-size="13">GPU kernels</text>
+<text x="204" y="961" font-size="12">none</text>
+<text x="95" y="982" font-size="13">Sync</text>
+<rect x="202.293" y="970" width="0.079" height="14" fill="#755c96"><title>89661–91314 ns</title></rect>
+<rect x="204.012" y="970" width="60.108" height="14" fill="#755c96"><title>125553–1380855 ns</title></rect>
+<rect x="587.790" y="970" width="0.185" height="14" fill="#755c96"><title>8140426–8144295 ns</title></rect>
+<path d="M588.279 907 v80" stroke="#183344" stroke-dasharray="3 2"/>
+<text x="24" y="1022" font-size="13">Dashed line marks host completion. Timestamp alignment limits overlap estimates. Use unprofiled pairs for latency.</text>
+</g></svg>

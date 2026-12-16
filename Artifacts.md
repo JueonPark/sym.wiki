@@ -21,6 +21,7 @@ downloads every archive piece. New packages explicitly pin any shared dependenci
 | [Issue 269: consumer-aware KV layout elimination](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-269) | `consumer-layout-issue269-2026-11-09-v1` | 217.2 MB | 7 |
 | [Issue 274: matched application evaluation](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-274) | `evaluation-issue274-2026-11-28-v1` | 3.1 MB | 1 |
 | [Issue 302 — Qwen3-4B KV offload and serving, English edition](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-302) | `qwen-serving-issue302-2026-12-14-v2` | 58.3 MB | 2 |
+| [Issue 311: completed caller and review evidence](https://github.com/JueonPark/sym/wiki/Artifacts-Issue-311) | `sym-issue311-2026-12-16-v1` | 1.7 MB | 1 |
 
 Each package page provides a standard-library download command, per-piece and full
 archive SHA-256 checks, original-file verification and reproduction instructions.

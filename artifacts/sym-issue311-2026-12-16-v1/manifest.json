@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "artifact_id": "sym-issue311-2026-12-16-v1",
+  "name": "sym-issue311-2026-12-16-v1.tar.gz",
+  "bytes": 1676313,
+  "sha256": "33eedf977ca49657483ac401296b8188cebfd339fb0497d9dca216d7ad50da91",
+  "parts": [
+    {
+      "name": "sym-issue311-2026-12-16-v1.tar.gz.part-001",
+      "bytes": 1676313,
+      "sha256": "33eedf977ca49657483ac401296b8188cebfd339fb0497d9dca216d7ad50da91"
+    }
+  ],
+  "extracted_directory": "bench/issue311",
+  "source_commit": "c18fc40f0e53bbd996f5326ee99f6698b053a5fb",
+  "wiki_page": "https://github.com/JueonPark/sym/wiki/Artifacts-Issue-311",
+  "title": "Issue 311: completed caller and review evidence",
+  "manifest_url": "https://raw.githubusercontent.com/wiki/JueonPark/sym/artifacts/sym-issue311-2026-12-16-v1/manifest.json"
+}
